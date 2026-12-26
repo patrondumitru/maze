@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LED Matrix Maze — a hidden-maze game for all ages</title>
+<meta name="description" content="Escape a hidden maze one glowing step at a time. A new daily maze, solo levels, and races with up to 8 friends. Free, no install.">
+<meta property="og:title" content="LED Matrix Maze — a hidden-maze game for all ages">
+<meta property="og:description" content="Escape a hidden maze one glowing step at a time. A new daily maze, solo levels, and races with up to 8 friends. Free, no install.">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#05070a">
+<link rel="stylesheet" href="style.css">
+<script src="/config.js"></script>
+<script src="/js/telemetry.js"></script>
+<style>
+  body{ flex-direction:column; gap:0; }
+  .menu{
+    width:min(560px,94vw);
+    background:var(--panel); border:1px solid #1f2733; border-radius:18px;
+    padding:34px 30px 28px; box-shadow:0 24px 70px rgba(0,0,0,.55);
+  }
+  .menu header{ text-align:center; margin-bottom:26px; }
+  .menu h1{
+    margin:0; font-size:1.7rem; letter-spacing:.34em; color:var(--accent);
+    text-shadow:0 0 16px var(--accent);
+  }
+  .menu .tag{ margin:6px 0 0; font-size:.78rem; letter-spacing:.14em; color:#7d8590; }
+
+  .cards{ display:grid; gap:14px; }
+  .card{
+    display:flex; gap:16px; align-items:center; text-align:left;
+    background:var(--off); border:1px solid #1f2733; border-radius:14px;
+    padding:18px 18px; cursor:pointer; text-decoration:none; color:var(--text);
+    transition:border-color .15s, box-shadow .15s, transform .08s;
+  }
+  .card:hover{ border-color:var(--accent); box-shadow:0 0 22px rgba(57,255,136,.14); }
+  .card:active{ transform:scale(.99); }
+  .card .glyph{
+    width:54px; height:54px; flex:none; border-radius:12px; display:grid; place-items:center;
+    font-size:1.6rem; background:#0a0e14; border:1px solid #1f2733;
+  }
+  .card h2{ margin:0 0 3px; font-size:1.05rem; letter-spacing:.04em; color:#e6edf3; }
+  .card p{ margin:0; font-size:.82rem; color:#7d8590; line-height:1.4; }
+  .card .go{ margin-left:auto; color:var(--accent); font-size:1.3rem; opacity:.6; }
+
+  .card.daily .glyph{ color:var(--goal); }
+  .card.solo .glyph{ color:var(--accent); }
+  .card.multi .glyph{ color:#66e0ff; }
+  .card.spectate .glyph{ color:var(--goal); }
+  .card.locked{ opacity:.5; cursor:not-allowed; }
+  .card.locked:hover{ border-color:#1f2733; box-shadow:none; }
+
+  .foot{ margin-top:22px; font-size:.72rem; color:#4d5560; text-align:center; line-height:1.6; }
+  .foot code{ color:#7d8590; }
+  .lan{ margin-top:10px; font-family:'SF Mono',ui-monospace,monospace; font-size:.72rem; color:#7d8590; text-align:center; }
+  .lan b{ color:var(--accent); }
+
+  .how-to-play{
+    margin-top:18px; border-top:1px solid #1f2733; padding-top:14px;
+  }
+  .how-to-play summary{
+    font-size:.82rem; color:#7d8590; cursor:pointer; letter-spacing:.04em;
+    list-style:none; user-select:none;
+  }
+  .how-to-play summary::-webkit-details-marker{ display:none; }
+  .how-to-play[open] summary{ color:var(--accent); }
+  .htp-body{ padding-top:12px; }
+  .htp-body h3{ margin:12px 0 6px; font-size:.78rem; text-transform:uppercase; letter-spacing:.1em; color:#7d8590; }
+  .htp-body h3:first-child{ margin-top:0; }
+  .htp-body p{ margin:0 0 8px; font-size:.8rem; color:#7d8590; }
+  .htp-table{ width:100%; border-collapse:collapse; font-size:.78rem; }
+  .htp-table td{ padding:3px 6px; color:var(--text); vertical-align:top; }
+  .htp-table td:first-child{ color:#7d8590; white-space:nowrap; padding-right:12px; }
+  .htp-table code{ background:#0a0e14; border-radius:4px; padding:1px 5px; font-size:.75rem; color:var(--accent); }
+  .htp-tip{ font-size:.75rem; color:#4d5560; margin-top:10px; }
+</style>
+</head>
+<body>
+  <div class="menu">
+    <header>
+      <h1>LED MATRIX MAZE</h1>
+      <p class="tag">a hidden-maze party game</p>
+    </header>
+
+    <div class="cards">
+      <a class="card daily" href="index.html?daily=1">
+        <span class="glyph">☀</span>
+        <span>
+          <h2>Daily maze</h2>
+          <p id="dailyText">One new maze a day, the same for everyone. Build a streak and share your result.</p>
+        </span>
+        <span class="go">→</span>
+      </a>
+
+      <a class="card solo" href="index.html">
+        <span class="glyph">◈</span>
+        <span>
+          <h2>Solo</h2>
+          <p id="soloText">Endless levels at your pace. Pick Explorer (great for kids), Classic or Daredevil.</p>
+        </span>
+        <span class="go">→</span>
+      </a>
+
+      <a class="card multi" href="mp.html">
+        <span class="glyph">⧉</span>
+        <span>
+          <h2>Multiplayer race</h2>
+          <p>Same maze, separate windows. Create a room, send friends the link, race to the exit.</p>
+        </span>
+        <span class="go">→</span>
+      </a>
+
+      <a class="card spectate" id="spectateCard" href="spectator.html">
+        <span class="glyph">▦</span>
+        <span>
+          <h2>Big screen <span style="font-size:.7rem;color:#7d8590;">(host / TV only)</span></h2>
+          <p>Put the whole maze on a TV for the audience. Needs a host pass &mdash; players can't open this mid-race.</p>
+        </span>
+        <span class="go">→</span>
+      </a>
+    </div>
+
+    <p class="lan" id="lan"></p>
+    <p class="foot">
+      On a phone at a party? Pick <b style="color:var(--accent)">Multiplayer</b>.
+      The <b style="color:var(--goal)">Big screen</b> is meant for one shared TV the host sets up.
+    </p>
+
+    <details class="how-to-play">
+      <summary>&#9654; How to play</summary>
+      <div class="htp-body">
+        <h3>Controls</h3>
+        <table class="htp-table">
+          <tr><td><code>Arrow keys / WASD</code></td><td>Move one tile</td></tr>
+          <tr><td><code>Swipe</code></td><td>Move on touch screens (keep dragging to keep walking)</td></tr>
+          <tr><td><code>Shift+R</code></td><td>Restart the same maze</td></tr>
+          <tr><td><code>Shift+N</code></td><td>New game</td></tr>
+          <tr><td><code>Ctrl+Enter</code></td><td>Next level (after win)</td></tr>
+          <tr><td><code>Escape</code></td><td>Toggle settings</td></tr>
+        </table>
+
+        <h3>Mystery items</h3>
+        <p>Step on a glowing tile to find a mystery item. Choose:</p>
+        <table class="htp-table">
+          <tr><td><code>1</code></td><td>Use it immediately</td></tr>
+          <tr><td><code>2</code></td><td>Pick up (store in inventory)</td></tr>
+          <tr><td><code>3</code></td><td>Discard it</td></tr>
+          <tr><td>Walk away</td><td>Leave it here for later</td></tr>
+        </table>
+
+        <h3>Inventory shortcuts</h3>
+        <table class="htp-table">
+          <tr><td><code>1/2/3</code></td><td>Use inventory slot 1/2/3</td></tr>
+          <tr><td><code>Ctrl+Alt+1/2/3</code></td><td>Drop inventory slot 1/2/3</td></tr>
+        </table>
+
+        <h3>Some items you may find</h3>
+        <table class="htp-table">
+          <tr><td>🧭</td><td><b>Compass</b> — points toward exit for 10 seconds</td></tr>
+          <tr><td>👁</td><td><b>Vision Boost</b> — expands your view for 10 moves</td></tr>
+          <tr><td>💫</td><td><b>Confusion</b> — blinds you for 6 moves (trap)</td></tr>
+          <tr><td>🔄</td><td><b>Rotation Trap</b> — scrambles your controls for 10 moves</td></tr>
+          <tr><td>🌀</td><td><b>Portal Stone</b> — creates a teleport pair (level 3+)</td></tr>
+          <tr><td>🗺</td><td><b>Full Map</b> — reveals entire maze + exit for 1.5s</td></tr>
+          <tr><td>🔭</td><td><b>Scout</b> — reveals maze for 3s but hides exit</td></tr>
+          <tr><td>📡</td><td><b>Radar Ping</b> — shows exit direction for 4 seconds</td></tr>
+          <tr><td>⭐</td><td><b>Lucky Star</b> — bonus points (more if found early)</td></tr>
+          <tr><td>🔑</td><td><b>Key</b> — unlocks a door shortcut (enable in Settings)</td></tr>
+        </table>
+
+        <p class="htp-tip">Open <b>Settings</b> on the Solo page to enable patrol hazard, battery meter, inventory, portals, and more.</p>
+      </div>
+    </details>
+  </div>
+
+  <script src="js/common.js"></script>
+  <script>
+    const { store, dateKey, currentStreak } = window.mazeCommon;
+    document.documentElement.dataset.theme = store.get('ledMazeSettings', {}).theme || 'led';
+    const daily = store.get('ledMazeDaily', null);
+    const streak = currentStreak(daily);
+    if (daily && daily.date === dateKey()) {
+      document.getElementById('dailyText').textContent = `Done today in ${daily.moves} moves. 🔥 ${streak}-day streak. New maze tomorrow!`;
+    } else if (streak) {
+      document.getElementById('dailyText').textContent = `🔥 ${streak}-day streak! Play today to keep it going.`;
+    }
+    const progress = store.get('ledMazeProgress', null);
+    if (progress && progress.level > 1) {
+      const stars = Object.values(progress.stars || {}).reduce((sum, n) => sum + n, 0);
+      document.getElementById('soloText').textContent = `Continue at level ${progress.level} · ⭐ ${stars} stars earned`;
+    }
+
+    // Show the LAN address so people know what to type on their phones.
+    // Pointless on a public site, where it would be the container's own address.
+    if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) fetch('/whoami').then(r => r.json()).then(d => {
+      if (d && d.lan) document.getElementById('lan').innerHTML =
+        'On this network, others join at <b>http://' + d.lan + ':' + (location.port || 80) + '/</b>';
+    }).catch(() => {});
+  </script>
+</body>
+</html>

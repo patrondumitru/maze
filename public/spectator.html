@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LED Matrix Maze — Big Screen</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script src="/config.js"></script>
+<script src="/js/telemetry.js"></script>
+<style>
+/* Big-screen layout: the maze board is the hero, sidebar carries the race.
+   Designed for a TV across the room — big type, high glow, no small UI. */
+body{ align-items:stretch; padding:0; }
+.tv{
+  display:grid;
+  grid-template-columns: 1fr 340px;
+  gap:0;
+  width:100%;
+  min-height:100vh;
+}
+.board-pane{
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:32px; gap:18px; position:relative;
+}
+.board-pane h1{
+  margin:0; font-size:1.4rem; letter-spacing:6px; color:var(--accent);
+  text-shadow:0 0 12px var(--accent);
+}
+.board-pane .round-tag{ font-size:0.8rem; letter-spacing:3px; color:#7d8590; text-transform:uppercase; }
+#board{
+  width:min(80vh, 100%);
+  aspect-ratio:1/1;
+  background:var(--wall);
+  border:1px solid #1f2733;
+  border-radius:12px;
+  box-shadow:0 0 60px rgba(0,0,0,0.6), inset 0 0 40px rgba(0,0,0,0.6);
+  image-rendering:pixelated;
+}
+/* Winner flash: the whole board pane pulses in the winner's color. */
+.board-pane.winner-flash{ animation: winnerFlash 1.2s ease 3; }
+@keyframes winnerFlash{
+  0%,100%{ box-shadow: inset 0 0 0 0 transparent; }
+  50%{ box-shadow: inset 0 0 120px 10px var(--winner-color, var(--goal)); }
+}
+
+.side-pane{
+  background:var(--panel);
+  border-left:1px solid #1f2733;
+  padding:24px 20px;
+  display:flex; flex-direction:column; gap:18px;
+  overflow:hidden;
+}
+.side-pane h2{
+  margin:0; font-size:0.8rem; letter-spacing:2px; text-transform:uppercase;
+  color:#7d8590;
+}
+.join-box{ text-align:center; }
+.join-box .code{
+  font-size:2.4rem; font-weight:800; letter-spacing:12px; padding-left:12px;
+  color:var(--accent); text-shadow:0 0 16px var(--accent);
+}
+.join-box input{
+  background:var(--off); color:var(--text); border:1px solid #2a3442;
+  border-radius:8px; padding:8px 10px; font-size:1.1rem; text-align:center;
+  text-transform:uppercase; letter-spacing:6px; width:140px;
+}
+.lb{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.lb li{
+  display:flex; align-items:center; gap:10px;
+  background:var(--off); border:1px solid #1f2733; border-radius:8px;
+  padding:10px 12px; font-size:1rem;
+}
+.lb li.finished{ border-color:var(--goal); }
+.lb .dot{ width:16px; height:16px; border-radius:50%; box-shadow:0 0 10px currentColor; flex:none; }
+.lb .meta{ margin-left:auto; font-size:0.8rem; color:#7d8590; font-variant-numeric:tabular-nums; text-align:right; }
+.feed{
+  flex:1; min-height:0; display:flex; flex-direction:column; gap:4px;
+  overflow-y:auto; font-size:0.85rem;
+  mask-image: linear-gradient(to bottom, transparent, black 12%);
+}
+.feed div{ padding:3px 0; border-bottom:1px solid #131a22; }
+.history{ font-size:0.8rem; color:#7d8590; }
+.history div{ padding:2px 0; }
+@media (max-width: 900px){
+  .tv{ grid-template-columns:1fr; }
+  .side-pane{ border-left:none; border-top:1px solid #1f2733; }
+}
+</style>
+</head>
+<body>
+<div class="tv">
+  <div class="board-pane" id="boardPane">
+    <h1>LED MATRIX MAZE</h1>
+    <span class="round-tag" id="roundTag">Spectator &mdash; waiting for a room</span>
+    <canvas id="board" width="960" height="960"></canvas>
+  </div>
+  <div class="side-pane">
+    <div class="join-box" id="joinBox">
+      <h2>Watch a room</h2>
+      <p><input id="specCode" maxlength="4" placeholder="CODE"> <input id="specToken" placeholder="host pass" style="width:140px;letter-spacing:1px;"> <button id="specJoinBtn">Watch</button></p>
+      <div class="code" id="specRoomCode" style="display:none;"></div>
+    </div>
+    <div>
+      <h2>Leaderboard</h2>
+      <ol class="lb" id="lbEl"></ol>
+    </div>
+    <div style="flex:1; min-height:0; display:flex; flex-direction:column;">
+      <h2>Activity</h2>
+      <div class="feed" id="feedEl"></div>
+    </div>
+    <div>
+      <h2>Past rounds</h2>
+      <div class="history" id="historyEl"></div>
+    </div>
+  </div>
+</div>
+<script src="spectator.js"></script>
+</body>
+</html>

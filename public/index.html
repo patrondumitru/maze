@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LED Matrix Maze — Can you find the exit?</title>
+<meta name="description" content="Escape a hidden maze one glowing step at a time. Free daily maze, for all ages, right in your browser.">
+<meta property="og:title" content="LED Matrix Maze — Can you find the exit?">
+<meta property="og:description" content="Escape a hidden maze one glowing step at a time. Free daily maze, for all ages, right in your browser.">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#05070a">
+<link rel="stylesheet" href="style.css">
+<script src="/config.js"></script>
+<script src="/js/telemetry.js"></script>
+</head>
+<body>
+<div class="app">
+  <a class="home-link" href="/">&#8592; Menu</a>
+  <header>
+    <h1>LED MATRIX MAZE</h1>
+    <p class="subtitle" id="subtitle">Hidden maze &mdash; only your local LED view is revealed</p>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><span class="label">Level</span><span id="level">1</span></div>
+    <div class="stat"><span class="label">Moves</span><span id="moves">0</span></div>
+    <div class="stat"><span class="label">Time</span><span id="time">0s</span></div>
+    <div class="stat"><span class="label">Score</span><span id="score">0</span></div>
+    <div class="stat"><span class="label">Found</span><span id="items">0/0</span></div>
+  </div>
+
+  <div class="effects" id="effects" aria-live="polite"></div>
+
+  <div class="battery" id="battery">
+    <span class="battery-label">PWR</span>
+    <div class="battery-track"><div class="battery-fill" id="batteryFill"></div></div>
+    <span class="battery-pct" id="batteryPct">100%</span>
+  </div>
+
+  <!-- Win overlay — shown when level complete, blurs the game area -->
+  <div class="win-overlay hidden" id="winOverlay">
+    <h2 class="win-overlay-title" id="winTitle">Level 1 &mdash; Complete!</h2>
+    <div class="win-stars" id="winStars" role="img"></div>
+    <p class="win-result" id="winResult"></p>
+    <p class="win-achievements" id="winAchievements"></p>
+    <table class="win-stats-table">
+      <tr><td>Time</td><td id="winTime">—</td></tr>
+      <tr><td>Moves</td><td id="winMoves">—</td></tr>
+      <tr><td>Shortest path</td><td id="winPar">—</td></tr>
+      <tr><td>Base score</td><td id="winBase">+50</td></tr>
+      <tr><td>Time bonus</td><td id="winTimeBonus">—</td></tr>
+      <tr><td>Move bonus</td><td id="winMoveBonus">—</td></tr>
+      <tr class="win-total-row"><td>Total gained</td><td id="winTotal">—</td></tr>
+    </table>
+    <div class="win-lb-wrap" id="winLeaderboard"></div>
+    <div class="win-actions">
+      <button id="winRestartBtn">&#8592; Try again</button>
+      <button id="winShareBtn">Challenge a friend</button>
+      <button id="nextLevelBtn">Next Level &#8594;</button>
+    </div>
+    <p class="win-hint">&#8592;&#8594; navigate &middot; Enter activates &middot; Ctrl+Enter = Next Level</p>
+  </div>
+
+  <!-- 3-column game area: inventory | maze | heatmap+compass -->
+  <div class="game-area">
+
+    <div class="sidebar-left">
+      <div class="inventory" id="inventory">
+        <span class="inventory-label">Inventory</span>
+        <div class="inventory-slots" id="inventorySlots"></div>
+      </div>
+    </div>
+
+    <div class="game-center">
+      <div id="grid" class="grid" tabindex="-1"></div>
+
+      <div class="dev-map" id="devMap">
+        <span class="dev-map-label">Dev Map &mdash; full maze</span>
+        <canvas id="devMapCanvas" width="200" height="200"></canvas>
+      </div>
+
+      <div class="dpad" id="dpad" aria-label="Movement controls">
+        <button class="dpad-btn dpad-up" data-dir="N" aria-label="Move up">&#9650;</button>
+        <button class="dpad-btn dpad-left" data-dir="W" aria-label="Move left">&#9664;</button>
+        <button class="dpad-btn dpad-right" data-dir="E" aria-label="Move right">&#9654;</button>
+        <button class="dpad-btn dpad-down" data-dir="S" aria-label="Move down">&#9660;</button>
+      </div>
+
+      <div class="item-prompt" id="itemPrompt" role="dialog" aria-live="assertive" aria-label="Mystery item" tabindex="-1">
+        <p class="item-prompt-text">A mystery item glows beneath your feet. What do you want to do?</p>
+        <div class="item-prompt-actions">
+          <button id="useItemBtn">Use it (1)</button>
+          <button id="pickupItemBtn">Pick up (2)</button>
+          <button id="discardItemBtn">Discard it (3)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-right">
+      <div class="heatmap" id="heatmapArea">
+        <span class="heat-label">Cold</span>
+        <div class="heatmap-track" id="heatTrack" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Proximity to exit"><div class="heatmap-marker" id="heatMarker"></div></div>
+        <span class="heat-label">Hot</span>
+        <span class="heat-pct" id="heatPct">0%</span>
+      </div>
+      <div class="compass" id="compass" title="Direction to exit">
+        <span class="compass-arrow" id="compassArrow">&#10148;</span>
+      </div>
+    </div>
+
+  </div><!-- .game-area -->
+
+  <div class="message" id="message" aria-live="polite"></div>
+
+  <div class="controls">
+    <button id="newGameBtn">New Game</button>
+    <button id="restartBtn">Restart</button>
+    <button id="settingsBtn">Settings</button>
+    <button id="achievementsBtn">Achievements</button>
+  </div>
+
+  <div class="settings-panel" id="settingsPanel">
+    <p class="settings-note solo-only">Changing difficulty, items or hazards builds a new maze at your current level.</p>
+    <p class="settings-note run-only">Everyone plays this maze with the same rules, so gameplay settings are locked.</p>
+    <div class="settings-theme solo-only"><button id="playStyleBtn">Choose a play style</button></div>
+    <div class="settings-difficulty solo-only" title="Controls maze size, growth rate, item counts, and how loopy/braided the layout is.">
+      <label for="difficultySelect">Difficulty</label>
+      <select id="difficultySelect">
+        <option value="easy">Easy</option>
+        <option value="normal">Normal</option>
+        <option value="hard">Hard</option>
+        <option value="expert">Expert</option>
+      </select>
+    </div>
+    <div class="settings-level solo-only" title="Jump straight to a level without resetting your score.">
+      <label for="levelInput">Go to level</label>
+      <input type="number" id="levelInput" min="1" max="999" value="1">
+      <button id="goToLevelBtn">Go</button>
+    </div>
+    <div class="settings-maze-size solo-only" title="Override the maze size (cells per side). 0 = automatic, based on difficulty and level.">
+      <label for="mazeSizeInput">Maze size (cells)</label>
+      <input type="number" id="mazeSizeInput" min="0" max="40" value="0">
+    </div>
+    <div class="settings-grid" id="settingsGrid"><!-- generated from SETTINGS_DEFS in game.js --></div>
+    <div class="settings-theme solo-only">
+      <label for="previewSizeSelect">Preview size (kids mode)</label>
+      <select id="previewSizeSelect">
+        <option value="1">3&times;3 (classic)</option>
+        <option value="2">5&times;5 (easier)</option>
+      </select>
+    </div>
+    <div class="settings-theme">
+      <label for="rendererSelect">Renderer</label>
+      <select id="rendererSelect">
+        <option value="canvas">Smooth (animated)</option>
+        <option value="grid">Classic (grid)</option>
+      </select>
+    </div>
+    <div class="settings-theme">
+      <label for="themeSelect">Theme</label>
+      <select id="themeSelect">
+        <option value="led">LED Green</option>
+        <option value="amber">Amber CRT</option>
+        <option value="ice">Ice Cyan</option>
+      </select>
+    </div>
+    <div class="settings-theme">
+      <label for="dpadSelect">On-screen arrows</label>
+      <select id="dpadSelect">
+        <option value="auto">Auto (detect device)</option>
+        <option value="show">Always show</option>
+        <option value="hide">Always hide</option>
+      </select>
+    </div>
+    <div class="settings-colors">
+      <label>Character colour</label>
+      <div class="color-swatches" id="colorSwatches">
+        <button class="color-swatch" data-color="#39ff88" title="LED Green" style="--sw:#39ff88"></button>
+        <button class="color-swatch" data-color="#ffb84d" title="Amber" style="--sw:#ffb84d"></button>
+        <button class="color-swatch" data-color="#66e0ff" title="Ice Cyan" style="--sw:#66e0ff"></button>
+        <button class="color-swatch" data-color="#ff4466" title="Red" style="--sw:#ff4466"></button>
+        <button class="color-swatch" data-color="#cc66ff" title="Purple" style="--sw:#cc66ff"></button>
+        <button class="color-swatch" data-color="#f4f7ff" title="White" style="--sw:#f4f7ff"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="achievements" id="achievements">
+    <h3>Achievements</h3>
+    <ul id="achievementsList"></ul>
+  </div>
+
+  <div class="leaderboard" id="leaderboard">
+    <h3>Leaderboard</h3>
+    <ol id="leaderboardList"></ol>
+  </div>
+
+  <div class="legend">
+    <div><span class="swatch player"></span> You</div>
+    <div><span class="swatch goal"></span> Exit (when nearby)</div>
+    <div><span class="swatch item"></span> Mystery item</div>
+    <div><span class="swatch wall"></span> Wall</div>
+  </div>
+</div>
+
+<!-- Play style chooser: opens on a first visit and from Settings -->
+<div class="style-overlay hidden" id="styleOverlay" role="dialog" aria-modal="true" aria-labelledby="styleTitle">
+  <div class="style-modal">
+    <h2 id="styleTitle">How do you want to play?</h2>
+    <p>Find the golden exit. Move with arrow keys, swipes or the on-screen arrows. The bar turns hot as you get closer.</p>
+    <button data-style="explorer"><b>🐣 Explorer</b><span>Wide view, an arrow to the exit, no traps. Best for younger players.</span></button>
+    <button data-style="classic"><b>🎮 Classic</b><span>Small view, surprise items, portals.</span></button>
+    <button data-style="daredevil"><b>💀 Daredevil</b><span>Big mazes, locked doors, and something hunting you.</span></button>
+    <p class="style-note">You can change this any time in Settings.</p>
+  </div>
+</div>
+
+<!-- Feedback button + modal (P1-01) -->
+<button class="feedback-btn" id="feedbackBtn" title="Send feedback">Feedback</button>
+<div class="feedback-overlay hidden" id="feedbackOverlay">
+  <div class="feedback-modal" id="feedbackModal">
+    <div class="feedback-header">
+      <span>Send Feedback</span>
+      <button class="feedback-close" id="feedbackClose" aria-label="Close">&times;</button>
+    </div>
+    <textarea class="feedback-textarea" id="feedbackText" rows="4" maxlength="1000" placeholder="What's on your mind? Bug reports, suggestions, anything..."></textarea>
+    <div class="feedback-footer">
+      <span class="feedback-status" id="feedbackStatus"></span>
+      <button class="feedback-send" id="feedbackSend">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var cfg = window.APP_CONFIG || {};
+  var btn = document.getElementById('feedbackBtn');
+  var overlay = document.getElementById('feedbackOverlay');
+  var modal = document.getElementById('feedbackModal');
+  var closeBtn = document.getElementById('feedbackClose');
+  var textarea = document.getElementById('feedbackText');
+  var sendBtn = document.getElementById('feedbackSend');
+  var status = document.getElementById('feedbackStatus');
+
+  // Hide button entirely if feedback is not configured
+  if (cfg.feedbackEnabled === false) { btn.style.display = 'none'; }
+
+  function openModal() {
+    overlay.classList.remove('hidden');
+    textarea.focus();
+  }
+  function closeModal() {
+    overlay.classList.add('hidden');
+    status.textContent = '';
+  }
+
+  btn.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+
+  // Close on overlay click (outside modal)
+  overlay.addEventListener('click', function(e) {
+    if (e.target === overlay) closeModal();
+  });
+
+  // Close on Escape
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && !overlay.classList.contains('hidden')) {
+      closeModal();
+    }
+  });
+
+  sendBtn.addEventListener('click', function() {
+    var text = textarea.value.trim();
+    if (!text) { status.textContent = 'Please enter some feedback.'; return; }
+
+    sendBtn.disabled = true;
+    status.textContent = 'Sending...';
+
+    var levelEl = document.getElementById('level');
+    var meta = {
+      version: cfg.release || 'unknown',
+      mode: 'solo',
+      level: levelEl ? levelEl.textContent : '?',
+      platform: navigator.platform || 'unknown',
+      url: location.href
+    };
+
+    fetch('/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: text, meta: meta })
+    }).then(function(r) {
+      if (r.status === 429) {
+        status.textContent = 'Too many submissions — try again later.';
+        status.className = 'feedback-status error';
+        setTimeout(function() { sendBtn.disabled = false; }, 10000);
+        return;
+      }
+      if (!r.ok) throw new Error('Server error');
+      status.textContent = 'Thanks for your feedback!';
+      status.className = 'feedback-status success';
+      textarea.value = '';
+      setTimeout(function() { closeModal(); sendBtn.disabled = false; status.className = 'feedback-status'; }, 2000);
+    }).catch(function() {
+      status.textContent = 'Could not send — try again later.';
+      status.className = 'feedback-status error';
+      setTimeout(function() { sendBtn.disabled = false; }, 10000);
+    });
+  });
+})();
+</script>
+<script src="/shared/engine.js"></script>
+<script src="js/common.js"></script>
+<script src="js/viewport-renderer.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

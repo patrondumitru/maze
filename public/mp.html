@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LED Matrix Maze — Multiplayer Race</title>
+<meta name="description" content="Race up to 8 friends through the same hidden maze. No install, just share a room link.">
+<meta property="og:title" content="LED Matrix Maze — Multiplayer Race">
+<meta property="og:description" content="Race up to 8 friends through the same hidden maze. No install, just share a room link.">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#05070a">
+<link rel="stylesheet" href="style.css">
+<script src="/config.js"></script>
+<script src="/js/telemetry.js"></script>
+<style>
+/* Multiplayer-only additions, layered on the existing LED design system. */
+.mp-screen{ display:none; }
+.mp-screen.show{ display:block; }
+
+.mp-lobby-form{ display:flex; flex-direction:column; gap:10px; max-width:320px; margin:0 auto 16px; }
+.mp-lobby-form input{
+  background:var(--off); color:var(--text); border:1px solid #2a3442;
+  border-radius:8px; padding:10px 12px; font-size:1rem; text-align:center;
+}
+.mp-lobby-form input#joinCode{ text-transform:uppercase; letter-spacing:6px; font-weight:700; }
+.mp-or{ text-align:center; color:#4d5560; font-size:0.75rem; letter-spacing:2px; }
+
+.room-code{
+  text-align:center; margin:8px 0 16px;
+}
+.room-code .code{
+  display:inline-block; font-size:2rem; font-weight:800; letter-spacing:10px;
+  color:var(--accent); text-shadow:0 0 14px var(--accent);
+  border:1px dashed #2a3442; border-radius:10px; padding:8px 14px 8px 24px;
+}
+.room-code .label{ display:block; font-size:0.7rem; text-transform:uppercase; letter-spacing:2px; color:#7d8590; margin-bottom:6px; }
+
+.roster{ display:flex; flex-direction:column; gap:6px; max-width:320px; margin:0 auto 16px; }
+.roster-row{
+  display:flex; align-items:center; gap:10px; background:var(--off);
+  border:1px solid #1f2733; border-radius:8px; padding:8px 12px; font-size:0.9rem;
+}
+.roster-dot{ width:14px; height:14px; border-radius:50%; box-shadow:0 0 8px currentColor; }
+.roster-row .host-tag{ margin-left:auto; font-size:0.65rem; color:#7d8590; text-transform:uppercase; letter-spacing:1px; }
+
+.you-banner{ text-align:center; font-size:0.85rem; color:#7d8590; margin-bottom:12px; }
+.you-banner b{ text-shadow:0 0 8px currentColor; }
+
+.other-player{ position:absolute; inset:0; pointer-events:none; }
+.other-player::after{
+  content:''; position:absolute; top:6%; right:6%; width:30%; height:30%;
+  border-radius:50%; background:var(--op-color,#fff); box-shadow:0 0 8px var(--op-color,#fff);
+}
+
+.race-over{ text-align:center; }
+.race-over h2{ margin:6px 0 12px; letter-spacing:2px; text-shadow:0 0 12px currentColor; }
+.standings{ list-style:none; margin:0 auto 16px; padding:0; max-width:320px; display:flex; flex-direction:column; gap:6px; }
+.standings li{
+  display:flex; gap:10px; align-items:center; background:var(--off);
+  border:1px solid #1f2733; border-radius:8px; padding:8px 12px; font-size:0.9rem;
+}
+.standings li.winner{ border-color:var(--goal); box-shadow:0 0 10px var(--goal-glow); }
+.standings .pts{ margin-left:auto; font-variant-numeric:tabular-nums; color:#e6edf3; }
+
+.conn-status{ text-align:center; font-size:0.72rem; color:#4d5560; margin-top:8px; }
+.conn-status.bad{ color:var(--hazard); }
+
+/* Multiplayer inventory badge */
+.mp-inv-badge{
+  position:absolute; top:-6px; right:-6px;
+  width:14px; height:14px; border-radius:50%;
+  background:var(--off); border:1px solid var(--item);
+  font-size:0.55rem; display:flex; align-items:center; justify-content:center;
+  color:var(--item);
+}
+
+/* Room settings */
+.room-settings{
+  max-width:320px; margin:0 auto 10px;
+  border:1px solid #1f2733; border-radius:10px;
+  background:var(--off); overflow:hidden;
+}
+.room-settings summary{
+  padding:10px 14px; font-size:0.82rem; color:#7d8590; cursor:pointer;
+  user-select:none; list-style:none;
+}
+.room-settings summary::-webkit-details-marker{ display:none; }
+.room-settings[open] summary{ color:var(--accent); border-bottom:1px solid #1f2733; }
+.room-settings-grid{
+  display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:12px 14px;
+}
+.room-settings-grid label{
+  display:flex; align-items:center; gap:7px; font-size:0.82rem; color:var(--text); cursor:pointer;
+}
+.room-settings-grid input[type=checkbox]{ accent-color:var(--accent); width:14px; height:14px; cursor:pointer; }
+
+/* Active feature badges in race HUD */
+.room-features{ display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin-bottom:8px; }
+.room-feature-badge{
+  font-size:0.68rem; padding:2px 8px; border-radius:20px;
+  background:var(--off); border:1px solid #2a3442; color:#7d8590;
+}
+
+/* Renderer toggle */
+.mp-renderer-toggle{
+  display:inline-flex; gap:4px; background:var(--off);
+  border:1px solid #2a3442; border-radius:20px; padding:3px;
+  margin-left:8px; vertical-align:middle;
+}
+.mp-renderer-toggle button{
+  font-size:0.68rem; padding:2px 8px; border-radius:16px;
+  background:transparent; border:none; color:#7d8590; cursor:pointer;
+}
+.mp-renderer-toggle button.active{
+  background:var(--accent); color:#000; font-weight:700;
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <a class="home-link" href="/">&#8592; Menu</a>
+  <header>
+    <h1>LED MATRIX MAZE</h1>
+    <p class="subtitle">Multiplayer race &mdash; same maze, separate fog-of-war windows</p>
+  </header>
+
+  <!-- 1. Connect screen -->
+  <div class="mp-screen show" id="screenConnect">
+    <div class="mp-lobby-form">
+      <input type="text" id="playerName" maxlength="16" placeholder="Your name" autocomplete="off">
+      <details class="room-settings" id="roomSettingsPanel">
+        <summary>&#9656; Room settings (host only)</summary>
+        <div class="room-settings-grid">
+          <label><input type="checkbox" id="optCompass"> Compass arrow</label>
+          <label><input type="checkbox" id="optPortals" checked> Portals</label>
+          <label><input type="checkbox" id="optPatrol"> Patrol hazard</label>
+        </div>
+      </details>
+      <button id="createBtn">Create a room</button>
+      <span class="mp-or">— OR —</span>
+      <input type="text" id="joinCode" maxlength="4" placeholder="CODE" autocomplete="off">
+      <button id="joinBtn">Join with code</button>
+    </div>
+  </div>
+
+  <!-- 2. Lobby screen -->
+  <div class="mp-screen" id="screenLobby">
+    <div class="room-code">
+      <span class="label">Room code &mdash; shout it across the room</span>
+      <span class="code" id="roomCodeEl">----</span>
+    </div>
+    <div class="roster" id="rosterEl"></div>
+    <div class="controls">
+      <button id="inviteBtn">Invite friends</button>
+      <button id="startBtn" style="display:none;">Start race</button>
+    </div>
+    <p class="hint" id="lobbyHint">Waiting for the host to start&hellip;</p>
+  </div>
+
+  <!-- 3. Race screen — 3-column layout matching solo -->
+  <div class="mp-screen" id="screenRace">
+    <div class="you-banner" id="youBanner"></div>
+    <div class="stats">
+      <div class="stat"><span class="label">Round</span><span id="roundEl">1</span></div>
+      <div class="stat"><span class="label">Moves</span><span id="movesEl">0</span></div>
+      <div class="stat"><span class="label">Score</span><span id="scoreEl">0</span></div>
+      <div class="stat">
+        <span class="mp-renderer-toggle" id="rendererToggle" title="Switch renderer">
+          <button id="rendererCanvas" class="active">Smooth</button>
+          <button id="rendererGrid">Classic</button>
+        </span>
+      </div>
+    </div>
+    <div class="room-features" id="roomFeatures"></div>
+    <div class="effects" id="effectsEl" aria-live="polite"></div>
+
+    <div class="game-area">
+      <div class="sidebar-left">
+        <div class="inventory show" id="mpInventory">
+          <span class="inventory-label">Inv</span>
+          <div class="inventory-slots" id="mpInventorySlots"></div>
+        </div>
+      </div>
+
+      <div class="game-center">
+        <div id="grid" class="grid" tabindex="-1"></div>
+
+        <div class="dpad" id="dpad" aria-label="Movement controls">
+          <button class="dpad-btn dpad-up" data-dir="N" aria-label="Move up">&#9650;</button>
+          <button class="dpad-btn dpad-left" data-dir="W" aria-label="Move left">&#9664;</button>
+          <button class="dpad-btn dpad-right" data-dir="E" aria-label="Move right">&#9654;</button>
+          <button class="dpad-btn dpad-down" data-dir="S" aria-label="Move down">&#9660;</button>
+        </div>
+
+        <div class="item-prompt" id="itemPrompt" role="dialog" aria-live="assertive" tabindex="-1">
+          <p class="item-prompt-text">A mystery item glows beneath your feet. What do you want to do?</p>
+          <div class="item-prompt-actions">
+            <button data-action="use">Use it (1)</button>
+            <button data-action="pickup" id="mpPickupBtn">Pick up (2)</button>
+            <button data-action="discard">Discard it (3)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-right">
+        <div class="heatmap">
+          <span class="heat-label">Cold</span>
+          <div class="heatmap-track"><div class="heatmap-marker" id="heatMarker"></div></div>
+          <span class="heat-label">Hot</span>
+          <span class="heat-pct" id="heatPct">0%</span>
+        </div>
+        <div id="mpCompass" class="compass" title="Direction to exit" style="display:none;margin-top:12px;">
+          <span class="compass-arrow">&#10148;</span>
+        </div>
+      </div>
+    </div><!-- .game-area -->
+
+    <div class="message" id="messageEl" aria-live="polite"></div>
+  </div>
+
+  <!-- 4. Race over screen -->
+  <div class="mp-screen" id="screenOver">
+    <div class="race-over">
+      <h2 id="winnerEl"></h2>
+      <ol class="standings" id="standingsEl"></ol>
+      <div class="controls">
+        <button id="againBtn" style="display:none;">New round</button>
+      </div>
+      <p class="hint" id="overHint">Waiting for the host to start a new round&hellip;</p>
+    </div>
+  </div>
+
+  <div class="conn-status" id="connStatus">Connecting&hellip;</div>
+</div>
+
+<!-- Feedback button + modal (P1-01) -->
+<button class="feedback-btn" id="feedbackBtn" title="Send feedback">Feedback</button>
+<div class="feedback-overlay hidden" id="feedbackOverlay">
+  <div class="feedback-modal" id="feedbackModal">
+    <div class="feedback-header">
+      <span>Send Feedback</span>
+      <button class="feedback-close" id="feedbackClose" aria-label="Close">&times;</button>
+    </div>
+    <textarea class="feedback-textarea" id="feedbackText" rows="4" maxlength="1000" placeholder="What's on your mind? Bug reports, suggestions, anything..."></textarea>
+    <div class="feedback-footer">
+      <span class="feedback-status" id="feedbackStatus"></span>
+      <button class="feedback-send" id="feedbackSend">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var cfg = window.APP_CONFIG || {};
+  var btn = document.getElementById('feedbackBtn');
+  var overlay = document.getElementById('feedbackOverlay');
+  var modal = document.getElementById('feedbackModal');
+  var closeBtn = document.getElementById('feedbackClose');
+  var textarea = document.getElementById('feedbackText');
+  var sendBtn = document.getElementById('feedbackSend');
+  var status = document.getElementById('feedbackStatus');
+
+  // Hide button entirely if feedback is not configured
+  if (cfg.feedbackEnabled === false) { btn.style.display = 'none'; }
+
+  function openModal() {
+    overlay.classList.remove('hidden');
+    textarea.focus();
+  }
+  function closeModal() {
+    overlay.classList.add('hidden');
+    status.textContent = '';
+  }
+
+  btn.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+
+  // Close on overlay click (outside modal)
+  overlay.addEventListener('click', function(e) {
+    if (e.target === overlay) closeModal();
+  });
+
+  // Close on Escape
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && !overlay.classList.contains('hidden')) {
+      closeModal();
+    }
+  });
+
+  sendBtn.addEventListener('click', function() {
+    var text = textarea.value.trim();
+    if (!text) { status.textContent = 'Please enter some feedback.'; return; }
+
+    sendBtn.disabled = true;
+    status.textContent = 'Sending...';
+
+    var roundEl = document.getElementById('roundEl');
+    var meta = {
+      version: cfg.release || 'unknown',
+      mode: 'mp',
+      level: roundEl ? 'round ' + roundEl.textContent : '?',
+      platform: navigator.platform || 'unknown',
+      url: location.href
+    };
+
+    fetch('/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: text, meta: meta })
+    }).then(function(r) {
+      if (r.status === 429) {
+        status.textContent = 'Too many submissions — try again later.';
+        status.className = 'feedback-status error';
+        setTimeout(function() { sendBtn.disabled = false; }, 10000);
+        return;
+      }
+      if (!r.ok) throw new Error('Server error');
+      status.textContent = 'Thanks for your feedback!';
+      status.className = 'feedback-status success';
+      textarea.value = '';
+      setTimeout(function() { closeModal(); sendBtn.disabled = false; status.className = 'feedback-status'; }, 2000);
+    }).catch(function() {
+      status.textContent = 'Could not send — try again later.';
+      status.className = 'feedback-status error';
+      setTimeout(function() { sendBtn.disabled = false; }, 10000);
+    });
+  });
+})();
+</script>
+<script src="js/common.js"></script>
+<script src="js/viewport-renderer.js"></script>
+<script src="mp.js"></script>
+</body>
+</html>

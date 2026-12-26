@@ -1,0 +1,11 @@
+node_modules/
+.env
+*.log
+dist/
+.DS_Store
+Thumbs.db
+
+# Test artifacts
+maze_test.js
+.history/
+.claude/

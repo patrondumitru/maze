@@ -1,0 +1,11 @@
+# Replace with your own domain.
+# Caddy handles automatic HTTPS via Let's Encrypt.
+maze.example.com {
+    reverse_proxy app:8000
+
+    header {
+        # WebSocket upgrade headers pass through automatically.
+        # Extra HSTS for caddy-proxied traffic:
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+}

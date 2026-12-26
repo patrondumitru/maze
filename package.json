@@ -1,0 +1,20 @@
+{
+  "name": "led-matrix-maze",
+  "version": "0.2.0",
+  "description": "LED Matrix Maze — single-player demo + authoritative WebSocket multiplayer race server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/smoke.js test/render.test.js test/race.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@sentry/node": "^8.55.2",
+    "jsdom": "^29.1.1",
+    "pg": "^8.13.1",
+    "ws": "^8.18.0"
+  },
+  "license": "MIT"
+}

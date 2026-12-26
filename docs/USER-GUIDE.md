@@ -61,6 +61,14 @@ One new maze a day, identical for everyone and always played under the same
 rules. Your first finish of the day is your official result. Finish on
 consecutive days to build a streak, then use **Share result**.
 
+### Secret gift maze
+
+Choose **Secret gift maze** in the menu, type a name (up to 10 letters) and a
+message, then press **Send the gift**. The other person explores a dark maze with
+no traps. When they escape, the whole maze lights up, spells their name and shows
+your message. The message exists only inside the link, so anyone who has the link
+can read it.
+
 ### Challenge a friend
 
 After any level, **Challenge a friend** makes a link to that exact maze with your

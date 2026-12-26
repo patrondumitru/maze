@@ -10,12 +10,12 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const html = read('public', 'index.html');
-const scripts = ['shared/engine.js', 'public/js/common.js', 'public/js/viewport-renderer.js', 'public/game.js'].map((f) => read(f));
+const scripts = ['shared/engine.js', 'public/js/common.js', 'public/js/gift.js', 'public/js/viewport-renderer.js', 'public/game.js'].map((f) => read(f));
 
 const windows = [];
 after(() => windows.forEach((w) => w.close())); // running game clocks would keep node alive
 
-function load(query = '', saved = {}) {
+function load(query = '', saved = {}, giftCode = '') {
   const dom = new JSDOM(html, {
     runScripts: 'outside-only', url: `http://localhost/index.html${query}`,
     virtualConsole: new VirtualConsole(),
@@ -36,6 +36,7 @@ function load(query = '', saved = {}) {
     return { createOscillator: node, createGain: node, destination: {}, currentTime: 0, state: 'running' };
   };
   for (const [k, v] of Object.entries(saved)) window.localStorage.setItem(k, JSON.stringify(v));
+  window.GIFT_CODE = giftCode; // set by the inline script in index.html
   scripts.forEach(ev); // a load error fails the test here
   const $ = (id) => window.document.getElementById(id);
   const key = (k, opts = {}, target = window.document.body) => {
@@ -156,6 +157,24 @@ test('first visit offers play styles; Explorer has no traps and a wide view', ()
   assert.equal(g.ev('effectiveRadius()'), 2);
   assert.equal(g.ev('buildItemPool().some((t) => ITEM_TYPES[t].trap)'), false);
   assert.ok(load('', PLAYED).$('styleOverlay').classList.contains('hidden'));
+});
+
+test('gift maze: hides the name, always solvable and short, then reveals the message', () => {
+  const maker = load('', PLAYED);
+  const code = (name, message = 'Te iubesc ❤ <b>x</b>') => maker.ev(`mazeGift.encode(${JSON.stringify({ name, message, from: 'Dima' })})`);
+  for (const name of ['I', 'Ștefan', 'MAXIMILIAN', '❤️ 100%', 'Ann-Marie']) {
+    const g = load('?gift=1', { ledMazeSettings: { reduceMotion: true, patrol: true } }, code(name));
+    const n = [...g.ev('run.gift.name')].length;
+    assert.equal(g.ev('state.cols'), n * 6 + 1);
+    assert.ok(g.ev('state.par') < n * 14 + 20, `${name}: ${g.ev('state.par')} steps`);
+    assert.equal(g.ev('state.hazard'), null);
+    g.win();
+    assert.equal(g.$('giftText').textContent, 'Te iubesc ❤ <b>x</b>');
+    assert.ok(g.$('giftCard').classList.contains('show'));
+    assert.equal(g.saves('ledMazeProgress'), null, 'a gift never touches solo progress');
+  }
+  assert.equal(load('?gift=1', PLAYED, code('Ștefan')).ev('run.gift.name'), 'STEFAN');
+  for (const bad of ['', '%%%', 'bnVsbA', code('Иван')]) assert.equal(load('?gift=1', PLAYED, bad).ev('run'), null);
 });
 
 test('portals never touch, across many seeds', () => {

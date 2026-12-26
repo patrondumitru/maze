@@ -945,6 +945,40 @@ button:hover{ border-color: var(--accent); color:var(--accent); }
 /* Daily/challenge runs lock gameplay settings */
 .run-mode .solo-only, body:not(.run-mode) .run-only{ display:none; }
 
+/* ---- Secret gift maze ---------------------------------------------------- */
+/* A gift is often someone's first game ever: show only the maze and the arrow. */
+.gift-mode :is(.stats, .sidebar-left, .legend, .leaderboard, .controls, .effects, .win-hint){ display:none; }
+.gift-mode header .subtitle{ font-size:0.95rem; color:var(--text); }
+.gift-overlay{
+  position:fixed;
+  inset:0;
+  z-index:250;
+  display:flex;
+  flex-direction:column;
+  overflow-y:auto;
+  background:#05070a;
+}
+.gift-overlay.hidden{ display:none; }
+.gift-overlay canvas{ display:block; width:100%; flex:1 0 220px; min-height:0; }
+.gift-card{ padding:0 20px 28px; text-align:center; opacity:0; visibility:hidden; transform:translateY(20px); transition:opacity 0.8s, transform 0.8s; }
+.gift-card.show{ opacity:1; visibility:visible; transform:none; }
+.reduce-motion .gift-card{ transition:none; }
+.gift-card h2{ margin:0 0 12px; font-size:1.5rem; color:#ff7ad9; }
+.gift-card #giftText{ max-width:34ch; margin:0 auto 10px; font-size:1.25rem; line-height:1.45; white-space:pre-line; overflow-wrap:anywhere; color:#f4f7ff; }
+.gift-card #giftSender{ margin:0 0 20px; color:#9aa4b0; }
+.button{ display:inline-block; padding:10px 22px; border:1px solid #2a3442; border-radius:8px; background:var(--off); color:var(--text); font-size:0.95rem; text-decoration:none; }
+.button:hover, .button:focus-visible{ border-color:var(--accent); color:var(--accent); }
+.gift-main, .gift-main:hover, .gift-main:focus-visible{ background:#ff7ad9; border-color:#ff7ad9; color:#1b0714; font-weight:700; }
+.gift-maker{ max-width:460px; }
+.gift-maker h1{ margin:12px 0; text-align:center; font-size:1.5rem; color:#ff7ad9; }
+.gift-maker > p{ text-align:center; line-height:1.5; }
+.gift-maker form{ display:flex; flex-direction:column; gap:8px; }
+.gift-maker label{ margin-top:8px; font-weight:600; }
+.gift-maker :is(input, textarea){ padding:12px; border:1px solid #2a3442; border-radius:8px; background:var(--off); color:var(--text); font:inherit; font-size:1rem; resize:vertical; }
+.gift-maker canvas{ width:100%; height:100px; }
+.gift-maker .gift-main{ margin:12px 0 4px; padding:14px; font-size:1.1rem; }
+.gift-note{ margin:0; font-size:0.82rem; color:#9aa4b0; text-align:center; }
+
 /* ---- Play style chooser ------------------------------------------------- */
 .style-overlay{
   position:fixed;

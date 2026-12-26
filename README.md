@@ -28,6 +28,7 @@ npm test           # solo, race-rule and end-to-end server tests
 
 ## Features
 
+- **Secret gift mazes** — hide a name and a message in a maze and send the link
 - **Daily maze** with streaks and a shareable result
 - **Challenge links** — send a friend the exact maze you just beat
 - **Play styles for all ages** — Explorer (no traps, wide view), Classic, Daredevil

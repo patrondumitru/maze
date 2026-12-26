@@ -503,6 +503,13 @@ function parseRun(search) {
       rules: rulesWith(['breadcrumbs', 'inventory', 'portals'], { difficulty: 'normal', customSize: 10, previewSize: 1 }),
     };
   }
+  if (q.has('gift')) {
+    const gift = window.mazeGift.decode(window.GIFT_CODE || '');
+    return gift && {
+      kind: 'gift', gift, map: window.mazeGift.layout(gift.name), seed: hashSeed(gift.name), level: 1,
+      rules: rulesWith(['gentle', 'breadcrumbs', 'compass'], { difficulty: 'easy', customSize: 0, previewSize: 2 }),
+    };
+  }
   if (!/^\d{1,10}$/.test(q.get('seed') || '')) return null;
   const int = (key, min, max) => Math.min(max, Math.max(min, parseInt(q.get(key), 10) || min));
   const size = int('size', 0, MAX_CUSTOM_SIZE);
@@ -596,12 +603,27 @@ function calculateTotalItems(cols, rows, playerCount = 1) {
 }
 
 function levelConfig(level, playerCount = 1) {
+  if (run && run.map) return { cols: run.map.cols, rows: run.map.rows, items: 0, braidChance: 1 };
   const diff = DIFFICULTY_LEVELS[settings.difficulty] || DIFFICULTY_LEVELS.normal;
   const size = settings.customSize > 0
     ? settings.customSize
     : Math.min(Math.round(diff.baseSize + (level - 1) * diff.sizeStep), diff.maxSize);
   const items = calculateTotalItems(size, size, playerCount);
-  return { size, items, braidChance: diff.braidChance };
+  return { cols: size, rows: size, items, braidChance: diff.braidChance };
+}
+
+// Clear the walls inside each letter, turning the hidden name into real
+// corridors: the walk is shorter and its shape is genuinely part of the maze.
+function openLetters() {
+  for (const [key, letter] of run.map.lit) {
+    const { x, y } = coordsOf(key);
+    for (const dir of ['E', 'S']) {
+      const nx = x + DELTA[dir].dx, ny = y + DELTA[dir].dy;
+      if (run.map.lit.get(keyOf(nx, ny)) !== letter) continue;
+      state.cells[y][x][dir] = false;
+      state.cells[ny][nx][OPPOSITE[dir]] = false;
+    }
+  }
 }
 
 // The exit can land anywhere on the map, but never trivially close to the
@@ -874,13 +896,17 @@ function buildLevel(seed = run ? run.seed : Math.floor(Math.random() * 2 ** 32))
   state.seed = seed;
   state.levelStartScore = state.score;
   rng = window.MazeEngine.makeRng(seed);
-  const { size, items, braidChance } = levelConfig(state.level);
-  state.cols = size;
-  state.rows = size;
-  state.cells = window.MazeEngine.generateMazeCells(size, size, rng);
-  window.MazeEngine.braidMaze(state.cells, size, size, braidChance, rng);
+  const { cols, rows, items, braidChance } = levelConfig(state.level);
+  state.cols = cols;
+  state.rows = rows;
+  state.cells = window.MazeEngine.generateMazeCells(cols, rows, rng);
+  window.MazeEngine.braidMaze(state.cells, cols, rows, braidChance, rng);
   state.player = { x: 0, y: 0 };
   placeGoal();
+  if (run && run.map) {
+    openLetters();
+    state.goal = { x: cols - 1, y: rows - 1 }; // past the last letter
+  }
   state.par = bfsDistances(0, 0).get(keyOf(state.goal.x, state.goal.y));
   state.items = new Map();
   state.visited = new Set([keyOf(0, 0)]);
@@ -1134,7 +1160,7 @@ const SOUND_PRESETS = {
   win: { freq: 523, dur: 0.5, type: 'triangle', gain: 0.09, slideTo: 1046 },
 };
 
-function playSound(name) {
+function playSound(name, pitch = 1) {
   if (!settings.sound) return;
   const preset = SOUND_PRESETS[name];
   if (!preset) return;
@@ -1147,8 +1173,8 @@ function playSound(name) {
   gain.connect(ctx.destination);
 
   osc.type = preset.type;
-  osc.frequency.setValueAtTime(preset.freq, now);
-  if (preset.slideTo) osc.frequency.exponentialRampToValueAtTime(preset.slideTo, now + preset.dur);
+  osc.frequency.setValueAtTime(preset.freq * pitch, now);
+  if (preset.slideTo) osc.frequency.exponentialRampToValueAtTime(preset.slideTo * pitch, now + preset.dur);
   gain.gain.setValueAtTime(preset.gain, now);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + preset.dur);
 
@@ -1476,12 +1502,35 @@ function renderInventory() {
   }
 }
 
+// The lights come on: the maze they just escaped spells their name.
+function revealGift() {
+  const { gift, map } = run;
+  const overlay = document.getElementById('giftOverlay');
+  const card = document.getElementById('giftCard');
+  document.getElementById('giftTitle').textContent = `The maze was you, ${gift.name}`;
+  document.getElementById('giftText').textContent = gift.message;
+  document.getElementById('giftSender').textContent = gift.from && `From ${gift.from}`;
+  card.classList.remove('show');
+  overlay.classList.remove('hidden');
+  window.track && window.track('gift_opened', {});
+  window.mazeGift.reveal(document.getElementById('giftCanvas'), map, state.cells, state.goal, {
+    reduceMotion: settings.reduceMotion,
+    onLetter: (i) => playSound('shield', 0.5 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.floor(i / 5))),
+    onDone: () => {
+      playSound('win');
+      card.classList.add('show');
+      card.querySelector('a').focus({ preventScroll: true });
+    },
+  });
+}
+
 function winLevel() {
   state.won = true;
   clearInterval(state.timerInterval);
+  if (run && run.map) { revealGift(); return; }
 
   const timeBonus = Math.max(0, TIME_BONUS_CAP - state.elapsed);
-  const moveBonus = Math.max(0, state.cols * state.cols - state.moves) * MOVE_BONUS_MULTIPLIER;
+  const moveBonus = Math.max(0, state.cols * state.rows - state.moves) * MOVE_BONUS_MULTIPLIER;
   const gained = LEVEL_COMPLETE_BASE_SCORE + timeBonus + moveBonus;
   state.score += gained;
 
@@ -1955,6 +2004,7 @@ function toggleSettings() {
 
 settingsBtn.addEventListener('click', toggleSettings);
 document.body.classList.toggle('run-mode', !!run);
+document.body.classList.toggle('gift-mode', !!(run && run.map));
 
 renderSettingsPanel();
 
@@ -2120,6 +2170,8 @@ document.addEventListener('keydown', (e) => {
     if (e.key === '3') { e.preventDefault(); resolveItem('discard'); return; }
   }
 
+  if (state.won && run && run.map) return; // the gift's buttons handle their own keys
+
   // Win overlay keyboard nav: left/right moves focus, Ctrl+Enter = Next Level
   const overlay = document.getElementById('winOverlay');
   if (overlay && !overlay.classList.contains('hidden')) {
@@ -2165,6 +2217,11 @@ document.addEventListener('keydown', (e) => {
 newGameBtn.addEventListener('click', newGame);
 restartBtn.addEventListener('click', restartLevel);
 winRestartBtn.addEventListener('click', restartLevel);
+document.getElementById('giftReplayBtn').addEventListener('click', () => {
+  document.getElementById('giftOverlay').classList.add('hidden');
+  restartLevel();
+  gridEl.focus();
+});
 nextLevelBtn.addEventListener('click', nextLevel);
 if (run) nextLevelBtn.textContent = 'Play solo levels →';
 
@@ -2371,7 +2428,8 @@ function canvasDraw(dt) {
     const f = fog(x, y); if (f <= 0.02) continue;
     ctx.globalAlpha = f * (reveal ? 0.55 : 1);
     const visited = breadcrumbs && state.visited.has(keyOf(x, y));
-    ctx.fillStyle = visited ? C_VISIT : C_FLOOR;
+    const secret = visited && run && run.map && run.map.lit.has(keyOf(x, y));
+    ctx.fillStyle = secret ? window.mazeGift.LIT : visited ? C_VISIT : C_FLOOR;
     cvRoundRect(ctx, sx(x) + tile * 0.05, sy(y) + tile * 0.05, tile * 0.9, tile * 0.9, tile * 0.14);
     ctx.fill();
   }
@@ -2466,9 +2524,10 @@ function cvRoverSolo(ctx, cx, cy, tile, cs, t, col, reduce) {
 
 buildLevel();
 if (run) {
-  document.getElementById('subtitle').textContent = run.kind === 'daily'
-    ? `Daily maze · ${run.date} · everyone gets this one`
-    : run.target.moves ? `Challenge: beat ${run.target.moves} moves in ${run.target.time}s` : 'Challenge maze';
+  document.getElementById('subtitle').textContent = run.map
+    ? `🎁 ${run.gift.from || 'Someone'} hid something for you. Follow the arrow, find the exit.`
+    : run.kind === 'daily' ? `Daily maze · ${run.date} · everyone gets this one`
+      : run.target.moves ? `Challenge: beat ${run.target.moves} moves in ${run.target.time}s` : 'Challenge maze';
 } else if (isFirstVisit) {
   openStyleChooser();
 }

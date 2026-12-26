@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Make a secret gift maze</title>
+<meta name="description" content="Hide someone's name and your message inside a maze. Free, no account.">
+<meta property="og:title" content="Make a secret gift maze">
+<meta property="og:description" content="Hide someone's name and your message inside a maze. Free, no account.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app gift-maker">
+  <a class="home-link" href="/">&#8592; Menu</a>
+  <h1>🎁 Secret gift maze</h1>
+  <p>They explore a dark maze. When they escape, the lights come on and the maze spells <b>their name</b>, with your message.</p>
+  <form id="giftForm">
+    <label for="giftName">Their name</label>
+    <input id="giftName" placeholder="Anna" autocomplete="off" required aria-describedby="giftNote">
+    <canvas id="giftPreview" aria-hidden="true"></canvas>
+    <p class="gift-note" id="giftNote" aria-live="polite"></p>
+    <label for="giftMessage">Your message</label>
+    <textarea id="giftMessage" rows="3" placeholder="Happy birthday! You always find the way."></textarea>
+    <label for="giftFrom">From (optional)</label>
+    <input id="giftFrom" placeholder="Your name" autocomplete="off">
+    <button type="submit" class="gift-main">Send the gift</button>
+    <div class="controls">
+      <button type="button" id="giftCopy">Copy link</button>
+      <button type="button" id="giftTry">Try it yourself</button>
+    </div>
+  </form>
+  <p class="gift-note" id="giftWhere">Your message stays inside the link. We never see or store it.</p>
+</main>
+<script src="js/common.js"></script>
+<script src="js/gift.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const { MAX, toLetters, encode, preview } = window.mazeGift;
+  $('giftMessage').maxLength = MAX.message;
+  $('giftFrom').maxLength = MAX.from;
+
+  function update() {
+    const typed = $('giftName').value.trim(), name = toLetters(typed);
+    preview($('giftPreview'), name || 'ANNA');
+    $('giftPreview').style.opacity = name ? 1 : 0.25;
+    const tooLong = [...typed].length > MAX.name;
+    $('giftNote').textContent = typed && !name ? 'Please use Latin letters or numbers for the name.'
+      : tooLong ? `Names can have up to ${MAX.name} letters, so the maze will show ${name}.` : 'Letters, numbers and ❤ work.';
+    $('giftName').setCustomValidity(name ? '' : 'Please enter a name with Latin letters or numbers.');
+  }
+  const code = () => encode({ name: $('giftName').value, message: $('giftMessage').value, from: $('giftFrom').value });
+  const link = () => `${location.origin}/g.html#${code()}`;
+  const text = () => `🎁 ${$('giftFrom').value.trim() || 'Someone'} hid something for you in a maze. Can you find it?\n${link()}`;
+  const ready = () => $('giftForm').reportValidity();
+
+  $('giftName').addEventListener('input', update);
+  window.addEventListener('resize', update);
+  $('giftForm').addEventListener('submit', (e) => { e.preventDefault(); window.mazeCommon.share(text(), e.submitter || document.querySelector('.gift-main')); });
+  $('giftCopy').addEventListener('click', (e) => { if (ready()) window.mazeCommon.copy(link(), e.currentTarget); });
+  $('giftTry').addEventListener('click', () => { if (ready()) window.open(link(), '_blank', 'noopener'); });
+
+  // Don't let anyone send a link that can't open on the other person's phone.
+  if (/^(localhost|127\.)/.test(location.hostname)) {
+    $('giftWhere').textContent = '⚠ Test mode: this link only opens on this computer until the game is put online.';
+  } else if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) {
+    $('giftWhere').textContent = '⚠ This link only opens for people on the same Wi-Fi until the game is put online.';
+  }
+  update();
+})();
+</script>
+</body>
+</html>

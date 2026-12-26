@@ -34,6 +34,10 @@
     if (navigator.share) {
       try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
     }
+    await copy(text, button);
+  }
+
+  async function copy(text, button) {
     try {
       await navigator.clipboard.writeText(text);
       const label = button.textContent;
@@ -64,5 +68,5 @@
     return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT';
   }
 
-  window.mazeCommon = { store, dateKey, currentStreak, share, onSwipe, isFormTarget };
+  window.mazeCommon = { store, dateKey, currentStreak, share, copy, onSwipe, isFormTarget };
 })();

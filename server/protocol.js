@@ -6,7 +6,7 @@ const config = require('./config');
 const log = require('./log');
 const { ipConns, clientIp, allowRoomCreate, verifyClient } = require('./abuse');
 const { rooms, makeRoom, touch, send, safeClose, broadcastAll, lobbyPayload, addPlayer } = require('./rooms');
-const { handleMove, handleItem, handleUseInventory, handleDropInventory, startRound, forfeit, sendView, spectatePayload, sendSpectateState } = require('./game');
+const { handleMove, handleItem, handleUseInventory, handleDropInventory, startRound, startPayload, forfeit, sendView, spectatePayload, sendSpectateState } = require('./game');
 const { handleDisconnect } = require('./reconnect');
 
 let wss; // hoisted so gracefulShutdown can close it
@@ -50,6 +50,7 @@ function attachWs(server) {
             compass: !!rawOpts.compass,
             portals: rawOpts.portals !== false,
             patrol:  !!rawOpts.patrol,
+            team:    !!rawOpts.team,
           });
           player = addPlayer(room, ws, msg.name);
           room.hostId = player.id;
@@ -97,7 +98,7 @@ function attachWs(server) {
           });
           send(ws, lobbyPayload(room));
           if (room.racing && room.maze && !player.finished) {
-            send(ws, { t: 'start', cols: room.maze.cols, rows: room.maze.rows, round: room.round, options: room.options });
+            send(ws, startPayload(room, player));
             sendView(room, player); // re-send only THIS player's fog-of-war viewport
           } else if (!room.racing && room.maze) {
             // Round is over for everyone: the post-round reveal is public, so the
@@ -130,13 +131,12 @@ function attachWs(server) {
           touch(room);
           break;
         }
-        case 'start': {
-          if (!room || !player || player.id !== room.hostId || room.racing) return;
-          startRound(room);
-          break;
-        }
+        case 'start':
         case 'again': {
           if (!room || !player || player.id !== room.hostId || room.racing) return;
+          if (room.options.team && room.players.size < 2) {
+            return send(ws, { t: 'error', text: 'Team escape needs at least 2 players.' });
+          }
           startRound(room);
           break;
         }
@@ -162,7 +162,8 @@ function attachWs(server) {
           // Player backgrounded the tab / switched away mid-race. Leaving the
           // game forfeits the round — this is the deterrent against peeking at
           // a spectator screen on a second device.
-          if (room && player) forfeit(room, player, 'left the game');
+          // Team escape has nothing to peek at, so a glance at another app is fine.
+          if (room && player && !room.options.team) forfeit(room, player, 'left the game');
           break;
       }
     });

@@ -6,6 +6,7 @@
 <title>LED Matrix Maze — Big Screen</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script src="/js/i18n.js"></script>
 <script src="/config.js"></script>
 <script src="/js/telemetry.js"></script>
 <style>
@@ -99,7 +100,7 @@ body{ align-items:stretch; padding:0; }
     <div class="join-box" id="joinBox">
       <h2>Watch a room</h2>
       <p><input id="specCode" maxlength="4" placeholder="CODE"> <input id="specToken" placeholder="host pass" style="width:140px;letter-spacing:1px;"> <button id="specJoinBtn">Watch</button></p>
-      <div class="code" id="specRoomCode" style="display:none;"></div>
+      <div class="code" id="specRoomCode" translate="no" style="display:none;"></div>
     </div>
     <div>
       <h2>Leaderboard</h2>

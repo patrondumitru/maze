@@ -27,12 +27,14 @@ function makeRoom(options = {}) {
     hostId: null,
     racing: false,
     round: 0,
+    runnerId: null,         // team escape: the one player who moves; everyone else guides
     maze: null,             // {cells, cols, rows, goal, items}
     lastActivity: Date.now(),
     options: {              // host-configured room features
       compass: !!options.compass,
       portals: options.portals !== false, // default ON
       patrol:  !!options.patrol,
+      team:    !!options.team,
     },
   };
   rooms.set(room.code, room);
@@ -62,6 +64,7 @@ function lobbyPayload(room) {
   return {
     t: 'lobby',
     racing: room.racing,
+    team: room.options.team,
     players: [...room.players.values()].map((p) => ({
       id: p.id, name: p.name, color: p.color.hex, colorName: p.color.name,
       host: p.id === room.hostId, finished: p.finished, score: p.score, moves: p.moves,
@@ -71,7 +74,8 @@ function lobbyPayload(room) {
 
 // ---- addPlayer -----------------------------------------------------------
 function sanitizeName(raw, fallback) {
-  const name = String(raw || '').replace(/[^\w\s\-']/g, '').trim().slice(0, 16);
+  // Letters of any alphabet; nothing that means something in HTML.
+  const name = String(raw || '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N}_\s\-']/gu, '').trim().slice(0, 16);
   return name || fallback;
 }
 

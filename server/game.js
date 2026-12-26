@@ -46,6 +46,33 @@ function radiusFor(p) {
   return config.BASE_RADIUS;
 }
 
+// ---- Team escape ------------------------------------------------------------
+// One maze, split knowledge. The runner moves, and alone sees stars and the
+// ghost, but only the walls of their own tile. Guides see every wall and the
+// exit, but not the danger. Nobody can do it well without talking.
+const isGuide = (room, p) => !!room.runnerId && p.id !== room.runnerId;
+
+function sendGuideMap(room, p) {
+  const { cells, cols, rows, goal } = room.maze;
+  const runner = room.players.get(room.runnerId);
+  if (!runner) return;
+  send(p.ws, { t: 'guide_map', cols, rows, walls: E.packWalls(cells, cols, rows), goal, x: runner.x, y: runner.y, color: runner.color.hex, moves: runner.moves, score: runner.score });
+}
+
+function sendHint(room, guide, dir) {
+  const runner = room.players.get(room.runnerId);
+  if (runner) send(runner.ws, { t: 'hint', dir });
+  send(guide.ws, { t: 'hint', dir });
+}
+
+function startPayload(room, p) {
+  const runner = room.players.get(room.runnerId);
+  return {
+    t: 'start', cols: room.maze.cols, rows: room.maze.rows, round: room.round, options: room.options,
+    role: !runner ? null : isGuide(room, p) ? 'guide' : 'runner', runnerName: runner ? runner.name : null,
+  };
+}
+
 function portalAt(maze, x, y) {
   for (const [a, b] of maze.portals) {
     if (a.x === x && a.y === y) return b;
@@ -60,13 +87,14 @@ const sameTile = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
 // rivals and the patrol move on screen even while you stand still.
 function refreshWatchers(room, tiles, exceptId) {
   for (const q of room.players.values()) {
-    if (q.id === exceptId || q.finished) continue;
+    if (q.id === exceptId || q.finished || isGuide(room, q)) continue;
     const r = radiusFor(q);
     if (tiles.some((t) => Math.abs(t.x - q.x) <= r && Math.abs(t.y - q.y) <= r)) sendView(room, q);
   }
 }
 
 function sendView(room, p) {
+  if (isGuide(room, p)) { sendGuideMap(room, p); return; }
   const { cells, cols, rows, goal, items, hazard } = room.maze;
   const r = radiusFor(p);
   const size = r * 2 + 1;
@@ -90,7 +118,7 @@ function sendView(room, p) {
       }
       const k = E.keyOf(mx, my);
       tiles[vy * size + vx] = {
-        w: E.wallMask(cells[my][mx]),
+        w: room.runnerId && (mx !== p.x || my !== p.y) ? 0 : E.wallMask(cells[my][mx]),
         g: mx === goal.x && my === goal.y ? 1 : 0,
         i: items.has(k) ? 1 : 0,
         o: portalAt(room.maze, mx, my) ? 1 : undefined,
@@ -111,10 +139,15 @@ function sendView(room, p) {
       timer: item.expiryMoves - p.moves,
     })),
     // Heat: 0..100 proximity to exit (no direction revealed)
-    heat: heatFor(room, p),
+    heat: room.runnerId ? null : heatFor(room, p),
     // Compass: angle in degrees (0=N, 90=E) when room has compass enabled
-    compassDir: opts.compass ? compassAngle(p, room.maze.goal) : null,
+    compassDir: opts.compass && !room.runnerId ? compassAngle(p, room.maze.goal) : null,
   });
+  if (room.runnerId) {
+    for (const q of room.players.values()) {
+      if (isGuide(room, q)) send(q.ws, { t: 'guide', x: p.x, y: p.y, moves: p.moves, score: p.score });
+    }
+  }
 }
 
 function heatFor(room, p) {
@@ -148,7 +181,7 @@ function spectatePayload(room) {
   };
 }
 function specPlayers(room) {
-  return [...room.players.values()].map((p) => ({
+  return [...room.players.values()].filter((p) => !isGuide(room, p)).map((p) => ({
     id: p.id, name: p.name, color: p.color.hex,
     x: p.x, y: p.y, score: p.score, moves: p.moves, finished: p.finished,
   }));
@@ -201,13 +234,14 @@ function startPatrol(room) {
 
 // ---- Round lifecycle --------------------------------------------------------
 function startRound(room) {
-  const cols = config.RACE_MAZE.size, rows = config.RACE_MAZE.size;
+  const opts = room.options || {};
+  const { size, braid } = opts.team ? config.TEAM_MAZE : config.RACE_MAZE;
+  const cols = size, rows = size;
   const seed = crypto.randomInt(2 ** 31);
   const rng = E.makeRng(seed);
-  const opts = room.options || {};
 
   const cells = E.generateMazeCells(cols, rows, rng);
-  E.braidMaze(cells, cols, rows, config.RACE_MAZE.braid, rng);
+  E.braidMaze(cells, cols, rows, braid, rng);
   const goal = E.placeGoal(cells, cols, rows, rng);
 
   const occupied = new Set([E.keyOf(0, 0), E.keyOf(goal.x, goal.y)]);
@@ -226,19 +260,23 @@ function startRound(room) {
   };
   // Portal tiles never touch, or a dead end could bounce a player forever.
   const ends = [];
-  while (opts.portals && ends.length < config.PORTAL_PAIRS * 2) {
+  while (opts.portals && !opts.team && ends.length < config.PORTAL_PAIRS * 2) {
     ends.push(take((t) => ends.every((p) => Math.abs(p.x - t.x) + Math.abs(p.y - t.y) > 1)));
   }
   const portals = [];
   for (let i = 0; i < ends.length; i += 2) portals.push([ends[i], ends[i + 1]]);
-  const hazard = opts.patrol ? take() : null;
+  const hazard = opts.patrol || opts.team ? take() : null;
 
-  const count = E.calculateTotalItems(cols, rows, room.players.size);
-  const items = E.placeItems(cols, rows, count, occupied, MP_POOL, rng);
+  const count = opts.team ? config.TEAM_STARS : E.calculateTotalItems(cols, rows, room.players.size);
+  const items = E.placeItems(cols, rows, count, occupied, opts.team ? ['star'] : MP_POOL, rng);
 
   room.maze = { cells, cols, rows, goal, items, portals, hazard, seed };
   room.racing = true;
   room.round++;
+  room.startedAt = Date.now();
+  // Roles rotate every round, so everybody gets to run.
+  const ids = [...room.players.keys()];
+  room.runnerId = opts.team ? ids[(room.round - 1) % ids.length] : null;
 
   for (const p of room.players.values()) {
     p.x = 0; p.y = 0;
@@ -247,12 +285,13 @@ function startRound(room) {
     p.finished = false;
     p.forfeit = false;
     p.pendingItem = null;
+    p.stars = 0;
     p.inventory = [];
     p.effects = { vision: 0, confusion: 0, rotation: 0 };
     p.lastMoveAt = 0;
   }
 
-  broadcastPlayers(room, { t: 'start', cols, rows, round: room.round, options: room.options });
+  for (const p of room.players.values()) send(p.ws, startPayload(room, p));
   broadcastAll(room, { t: 'event', text: `Round ${room.round} — race to the exit!`, color: '#ffd23f' });
   for (const p of room.players.values()) sendView(room, p);
   sendSpectateState(room);
@@ -270,6 +309,13 @@ function standingsOf(room, winnerId) {
     }));
 }
 
+// What the whole team sees at the end, whoever was running.
+function teamResult(room) {
+  const runner = room.players.get(room.runnerId);
+  if (!runner) return undefined;
+  return { moves: runner.moves, stars: runner.stars, totalStars: config.TEAM_STARS, time: Math.round((Date.now() - room.startedAt) / 1000) };
+}
+
 // A player leaving (tab hidden, navigated away) forfeits the current round.
 function forfeit(room, p, reason) {
   if (!room.racing || p.finished) return;
@@ -278,9 +324,9 @@ function forfeit(room, p, reason) {
   broadcastAll(room, { t: 'event', text: `${p.name} ${reason} — forfeited`, color: '#7d8590' });
   // If no one is still actively racing, end the round (no winner).
   const active = [...room.players.values()].filter((q) => !q.finished);
-  if (active.length === 0) {
+  if (active.length === 0 || p.id === room.runnerId) {
     room.racing = false;
-    broadcastAll(room, { t: 'over', winnerId: null, winnerName: 'No one', winnerColor: '#7d8590', standings: standingsOf(room, null) });
+    broadcastAll(room, { t: 'over', winnerId: null, winnerName: 'No one', winnerColor: '#7d8590', standings: standingsOf(room, null), team: teamResult(room) });
     const spec = spectatePayload(room);
     broadcastPlayers(room, spec);
     broadcastPlayers(room, lobbyPayload(room));
@@ -297,6 +343,7 @@ function endRound(room, winner) {
     t: 'over',
     winnerId: winner.id, winnerName: winner.name, winnerColor: winner.color.hex,
     standings: standingsOf(room, winner.id),
+    team: teamResult(room),
   });
   broadcastAll(room, { t: 'event', text: `🏁 ${winner.name} (${winner.color.name}) wins round ${room.round}!`, color: winner.color.hex });
 
@@ -315,6 +362,7 @@ function handleMove(room, p, dir) {
   const now = Date.now();
   if (now - p.lastMoveAt < config.MOVE_MIN_INTERVAL_MS) return; // rate limit
   p.lastMoveAt = now;
+  if (isGuide(room, p)) { sendHint(room, p, dir); return; }
 
   const { cells, cols, rows, goal, items } = room.maze;
   if (E.isBlocked(cells, cols, rows, p.x, p.y, dir)) {
@@ -348,6 +396,11 @@ function handleMove(room, p, dir) {
   refreshWatchers(room, [from, p], p.id);
 
   const k = E.keyOf(p.x, p.y);
+  if (room.runnerId && items.delete(k)) {
+    p.stars++;
+    p.score += config.STAR_SCORE;
+    send(p.ws, { t: 'msg', text: `⭐ Star! +${config.STAR_SCORE} pts`, good: true });
+  }
   if (items.has(k)) {
     p.pendingItem = k;
     sendView(room, p);
@@ -443,6 +496,7 @@ function handleDropInventory(room, player, slot) {
 }
 
 module.exports = {
+  startPayload,
   MP_ITEMS,
   MP_POOL,
   startRound,

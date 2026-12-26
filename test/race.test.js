@@ -9,6 +9,12 @@ const E = require('../shared/engine');
 
 after(() => setImmediate(() => process.exit())); // the idle-room reaper keeps the loop alive
 
+test('names keep letters of any alphabet but no markup', () => {
+  const { players } = race({}, ['Дима', 'Ștefan', '<b>Bob</b>', '🎉']);
+  assert.deepEqual(players.map((p) => p.name).slice(0, 3), ['Дима', 'Ștefan', 'bBobb']);
+  assert.match(players[3].name, /^Player /);
+});
+
 function race(options = {}, names = ['Ann', 'Bob']) {
   const room = makeRoom({ portals: false, ...options });
   const players = names.map((name) => {
@@ -94,6 +100,37 @@ test('bumping a wall keeps the item choice; junk directions are ignored', () => 
   go(room, p, { a: 1 });
   assert.equal(p.pendingItem, '0,0');
   assert.deepEqual([p.x, p.y], [0, 0]);
+});
+
+test('team escape: knowledge is split, guides point, stars count, roles swap', () => {
+  const { room, players: [run, guide] } = race({ team: true });
+  assert.equal(last(run, 'start').role, 'runner');
+  assert.equal(last(guide, 'start').role, 'guide');
+  assert.equal(last(run, 'guide_map'), undefined, 'runner never gets the map');
+  assert.equal(last(guide, 'view'), undefined);
+  assert.ok(!('hazard' in last(guide, 'guide_map')) && !('items' in last(guide, 'guide_map')), 'guide is not told about danger');
+  const view = last(run, 'view');
+  assert.ok(view.tiles.every((t, i) => i === 4 || t.w <= 0) && view.heat === null, 'runner only sees own walls');
+
+  go(room, guide, 'E');
+  assert.equal(last(run, 'hint').dir, 'E');
+  assert.deepEqual([guide.x, guide.moves, run.x], [0, 0, 0], 'pointing moves nobody');
+
+  room.maze.hazard = null;
+  room.maze.items.clear();
+  const dir = openDir(room.maze, run);
+  room.maze.items.set(E.keyOf(E.DELTA[dir].dx, E.DELTA[dir].dy), 'star');
+  go(room, run, dir);
+  assert.equal(run.stars, 1);
+  assert.equal(last(run, 'prompt'), undefined);
+  assert.deepEqual([last(guide, 'guide').x, last(guide, 'guide').y], [run.x, run.y]);
+
+  go(room, run, besides(room.maze, run, room.maze.goal));
+  assert.equal(last(guide, 'over').team.stars, 1);
+  G.startRound(room);
+  assert.equal(last(guide, 'start').role, 'runner');
+  G.forfeit(room, guide, 'left');
+  assert.equal(last(run, 'over').winnerId, null, 'the round ends if the runner is gone');
 });
 
 test('the winner is listed first even when a rival has more points', () => {

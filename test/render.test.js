@@ -10,7 +10,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const html = read('public', 'index.html');
-const scripts = ['shared/engine.js', 'public/js/common.js', 'public/js/gift.js', 'public/js/viewport-renderer.js', 'public/game.js'].map((f) => read(f));
+const scripts = ['public/js/i18n.js', 'shared/engine.js', 'public/js/common.js', 'public/js/gift.js', 'public/js/viewport-renderer.js', 'public/game.js'].map((f) => read(f));
 
 const windows = [];
 after(() => windows.forEach((w) => w.close())); // running game clocks would keep node alive
@@ -162,7 +162,7 @@ test('first visit offers play styles; Explorer has no traps and a wide view', ()
 test('gift maze: hides the name, always solvable and short, then reveals the message', () => {
   const maker = load('', PLAYED);
   const code = (name, message = 'Te iubesc ❤ <b>x</b>') => maker.ev(`mazeGift.encode(${JSON.stringify({ name, message, from: 'Dima' })})`);
-  for (const name of ['I', 'Ștefan', 'MAXIMILIAN', '❤️ 100%', 'Ann-Marie']) {
+  for (const name of ['I', 'Ștefan', 'MAXIMILIAN', '❤️ 100%', 'Ann-Marie', 'Андрей', 'ЩЮЪЖ']) {
     const g = load('?gift=1', { ledMazeSettings: { reduceMotion: true, patrol: true } }, code(name));
     const n = [...g.ev('run.gift.name')].length;
     assert.equal(g.ev('state.cols'), n * 6 + 1);
@@ -174,7 +174,53 @@ test('gift maze: hides the name, always solvable and short, then reveals the mes
     assert.equal(g.saves('ledMazeProgress'), null, 'a gift never touches solo progress');
   }
   assert.equal(load('?gift=1', PLAYED, code('Ștefan')).ev('run.gift.name'), 'STEFAN');
-  for (const bad of ['', '%%%', 'bnVsbA', code('Иван')]) assert.equal(load('?gift=1', PLAYED, bad).ev('run'), null);
+  assert.equal(load('?gift=1', PLAYED, code('Андрей')).ev('run.gift.name'), 'АНДРЕЙ');
+  for (const bad of ['', '%%%', 'bnVsbA', code('漢字')]) assert.equal(load('?gift=1', PLAYED, bad).ev('run'), null);
+});
+
+test('every fixed text on every page has a Romanian and Russian translation', () => {
+  const { translate } = load('', PLAYED).ev('mazeI18n');
+  const missing = new Set();
+  const check = (text) => {
+    text = text.trim().replace(/\s+/g, ' ');
+    if (!/[a-z]{2}/i.test(text) || /^(LED MATRIX MAZE|Shift|Ctrl|Escape|WASD|Dev)/.test(text)) return;
+    // Same in both languages means nothing was found (words shared by one language are fine).
+    if (translate(text, 'ro') === text && translate(text, 'ru') === text) missing.add(text);
+  };
+  for (const page of ['index.html', 'menu.html', 'mp.html', 'gift.html', 'spectator.html']) {
+    const { document, NodeFilter } = new JSDOM(read('public', page)).window;
+    document.querySelectorAll('script, style').forEach((el) => el.remove());
+    const walk = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) check(walk.currentNode.data);
+    document.querySelectorAll('[title], [placeholder], [aria-label]').forEach((el) => ['title', 'placeholder', 'aria-label'].forEach((a) => check(el.getAttribute(a) || '')));
+  }
+  const g = load('', PLAYED);
+  JSON.parse(g.ev('JSON.stringify([...SETTINGS_DEFS, ...Object.values(ACHIEVEMENTS)])')).forEach((d) => { check(d.label); check(d.desc); });
+  // Messages written in code, with numbers and names filled in.
+  for (const file of ['public/game.js', 'public/mp.js', 'server/game.js', 'server/protocol.js']) {
+    for (const [, , text] of read(file).matchAll(/(?:showMessage\(|t: 'error', text: |t: 'msg', text: |setConn\()(?:\w+ \? )?(['"`])(.+?)\1/g)) {
+      if (!text.startsWith('${') && !text.startsWith('🏆')) check(text.replace(/\$\{[^}]+\}/g, '7').replace(/\\'/g, "'"));
+    }
+  }
+  assert.deepEqual([...missing], []);
+});
+
+test('translations keep numbers and names, and never touch player text', async () => {
+  const g = load('', { ledMazeSettings: { sound: false } });
+  const ro = (t) => g.ev(`mazeI18n.translate(${JSON.stringify(t)}, 'ro')`);
+  assert.equal(ro('⭐ Lucky Star! +27 pts'), '⭐ Stea norocoasă! +27 puncte');
+  assert.equal(ro('👁 Vision x3 · 🔑 Key'), '👁 Vedere x3 · 🔑 Cheie');
+  assert.equal(ro('🏆 🏁 First Steps'), '🏆 🏁 Primii pași');
+  assert.match(ro('🎁 Dima hid something for you in a maze. Can you find it?\nhttp://x/g.html#abc'), /^🎁 Dima a ascuns.*\nhttp:\/\/x\/g\.html#abc$/s);
+  assert.equal(ro('Solo found a Lucky Star!'), 'Solo a găsit: Steaua norocoasă!');
+  assert.equal(ro('$& {1} hello'), '$& {1} hello');
+  const page = new JSDOM('<!DOCTYPE html><html><body></body></html>', { runScripts: 'outside-only', url: 'http://localhost/' });
+  windows.push(page.window);
+  page.window.localStorage.setItem('ledMazeLang', 'ru');
+  vm.runInContext(read('public', 'js', 'i18n.js'), page.getInternalVMContext());
+  page.window.document.body.innerHTML = '<b>Settings</b><i translate="no">Settings</i>';
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(page.window.document.body.textContent, 'НастройкиSettings');
 });
 
 test('portals never touch, across many seeds', () => {

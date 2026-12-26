@@ -3,14 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LED Matrix Maze — Multiplayer Race</title>
-<meta name="description" content="Race up to 8 friends through the same hidden maze. No install, just share a room link.">
-<meta property="og:title" content="LED Matrix Maze — Multiplayer Race">
-<meta property="og:description" content="Race up to 8 friends through the same hidden maze. No install, just share a room link.">
+<title>LED Matrix Maze — Play together</title>
+<meta name="description" content="Race up to 8 friends, or escape a dark maze as a team. No install, just share a room link.">
+<meta property="og:title" content="LED Matrix Maze — Play together">
+<meta property="og:description" content="Race up to 8 friends, or escape a dark maze as a team. No install, just share a room link.">
 <link rel="manifest" href="/app.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#05070a">
 <link rel="stylesheet" href="style.css">
+<script src="/js/i18n.js"></script>
 <script src="/config.js"></script>
 <script src="/js/telemetry.js"></script>
 <style>
@@ -122,15 +123,20 @@
   <a class="home-link" href="/">&#8592; Menu</a>
   <header>
     <h1>LED MATRIX MAZE</h1>
-    <p class="subtitle">Multiplayer race &mdash; same maze, separate fog-of-war windows</p>
+    <p class="subtitle">Same maze, everyone on their own screen</p>
   </header>
 
   <!-- 1. Connect screen -->
   <div class="mp-screen show" id="screenConnect">
     <div class="mp-lobby-form">
       <input type="text" id="playerName" maxlength="16" placeholder="Your name" autocomplete="off">
+      <fieldset class="mode-pick">
+        <legend>New room</legend>
+        <label><input type="radio" name="mode" value="race" checked><b>🏁 Race</b><span>First one out wins</span></label>
+        <label><input type="radio" name="mode" value="team"><b>🤝 Team escape</b><span>One runs, others guide</span></label>
+      </fieldset>
       <details class="room-settings" id="roomSettingsPanel">
-        <summary>&#9656; Room settings (host only)</summary>
+        <summary>&#9656; Race options</summary>
         <div class="room-settings-grid">
           <label><input type="checkbox" id="optCompass"> Compass arrow</label>
           <label><input type="checkbox" id="optPortals" checked> Portals</label>
@@ -148,8 +154,10 @@
   <div class="mp-screen" id="screenLobby">
     <div class="room-code">
       <span class="label">Room code &mdash; shout it across the room</span>
-      <span class="code" id="roomCodeEl">----</span>
+      <span class="code" id="roomCodeEl" translate="no">----</span>
     </div>
+    <div class="room-qr" id="roomQr"><canvas id="roomQrCanvas"></canvas><span>Scan to join with a phone camera</span></div>
+    <p class="hint" id="teamHint" style="display:none;">🤝 Team escape: one player runs in the dark, the others see the map and guide them. You swap every round.</p>
     <div class="roster" id="rosterEl"></div>
     <div class="controls">
       <button id="inviteBtn">Invite friends</button>
@@ -184,6 +192,7 @@
       </div>
 
       <div class="game-center">
+        <div class="hint-arrow" id="hintArrow" aria-live="assertive"></div>
         <div id="grid" class="grid" tabindex="-1"></div>
 
         <div class="dpad" id="dpad" aria-label="Movement controls">
@@ -328,6 +337,7 @@
   });
 })();
 </script>
+<script src="js/qrcode.js"></script>
 <script src="js/common.js"></script>
 <script src="js/viewport-renderer.js"></script>
 <script src="mp.js"></script>

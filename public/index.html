@@ -23,6 +23,7 @@ if (/[?&]gift\b/.test(location.search)) {
   history.replaceState(null, '', location.pathname + location.search);
 }
 </script>
+<script src="/js/i18n.js"></script>
 <script src="/config.js"></script>
 <script src="/js/telemetry.js"></script>
 </head>
@@ -221,10 +222,11 @@ if (/[?&]gift\b/.test(location.search)) {
   <canvas id="giftCanvas" aria-hidden="true"></canvas>
   <div class="gift-card" id="giftCard">
     <h2 id="giftTitle"></h2>
-    <p id="giftText"></p>
+    <p id="giftText" translate="no"></p>
     <p id="giftSender"></p>
     <div class="win-actions">
       <a class="button gift-main" href="gift.html">🎁 Make one for someone</a>
+      <button id="giftPictureBtn">Save picture</button>
       <button id="giftReplayBtn">Play again</button>
       <a class="button" href="/">More mazes</a>
     </div>

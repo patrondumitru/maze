@@ -11,6 +11,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#05070a">
 <link rel="stylesheet" href="style.css">
+<script src="/js/i18n.js"></script>
 <script src="/config.js"></script>
 <script src="/js/telemetry.js"></script>
 <style>
@@ -114,8 +115,8 @@
       <a class="card multi" href="mp.html">
         <span class="glyph">⧉</span>
         <span>
-          <h2>Multiplayer race</h2>
-          <p>Same maze, separate windows. Create a room, send friends the link, race to the exit.</p>
+          <h2>Play together</h2>
+          <p>Race your friends, or escape as a team. Send a link or let them scan a code.</p>
         </span>
         <span class="go">→</span>
       </a>
@@ -130,9 +131,10 @@
       </a>
     </div>
 
+    <p class="lang-pick"><label>🌐 <select id="langSelect" aria-label="Language" translate="no"></select></label></p>
     <p class="lan" id="lan"></p>
     <p class="foot">
-      On a phone at a party? Pick <b style="color:var(--accent)">Multiplayer</b>.
+      On a phone at a party? Pick <b style="color:var(--accent)">Play together</b>.
       The <b style="color:var(--goal)">Big screen</b> is meant for one shared TV the host sets up.
     </p>
 
@@ -186,6 +188,10 @@
   <script src="js/common.js"></script>
   <script>
     const { store, dateKey, currentStreak } = window.mazeCommon;
+    const { LANGS, lang, setLang } = window.mazeI18n;
+    const langSelect = document.getElementById('langSelect');
+    for (const [code, name] of Object.entries(LANGS)) langSelect.add(new Option(name, code, false, code === lang));
+    langSelect.addEventListener('change', () => setLang(langSelect.value));
     document.documentElement.dataset.theme = store.get('ledMazeSettings', {}).theme || 'led';
     const daily = store.get('ledMazeDaily', null);
     const streak = currentStreak(daily);

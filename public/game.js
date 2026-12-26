@@ -1580,7 +1580,7 @@ function winLevel() {
   shareBtn.textContent = daily ? 'Share result' : 'Challenge a friend';
   shareBtn.onclick = () => {
     window.track && window.track('share', { mode: run ? run.kind : 'solo' });
-    share(shareText(stars, daily), shareBtn);
+    share(tr(shareText(stars, daily)), shareBtn);
   };
   document.getElementById('winTime').textContent = `${state.elapsed}s`;
   document.getElementById('winMoves').textContent = state.moves;
@@ -2217,6 +2217,9 @@ document.addEventListener('keydown', (e) => {
 newGameBtn.addEventListener('click', newGame);
 restartBtn.addEventListener('click', restartLevel);
 winRestartBtn.addEventListener('click', restartLevel);
+document.getElementById('giftPictureBtn').addEventListener('click', () => {
+  window.mazeGift.savePicture(run.gift.name, tr('The maze was me!'));
+});
 document.getElementById('giftReplayBtn').addEventListener('click', () => {
   document.getElementById('giftOverlay').classList.add('hidden');
   restartLevel();

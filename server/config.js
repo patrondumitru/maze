@@ -61,6 +61,9 @@ const MAX_INVENTORY = 3;
 const INVENTORY_ITEM_LIFETIME = 30;         // moves until item expires in inventory
 const ROTATION_DURATION = 10;               // moves a Rotation Curse lasts
 const PORTAL_PAIRS = 2;                     // linked teleport pairs per race maze
+const TEAM_MAZE = { size: 11, braid: 0.3 };  // team escape: smaller, more ways round the ghost
+const TEAM_STARS = 8;
+const STAR_SCORE = 10;
 const PATROL_STEP_MS = 700;                 // how often the patrol takes a step
 const PATROL_PENALTY = 20;                  // points lost when it catches you
 
@@ -105,6 +108,9 @@ module.exports = {
   INVENTORY_ITEM_LIFETIME,
   ROTATION_DURATION,
   PORTAL_PAIRS,
+  TEAM_MAZE,
+  TEAM_STARS,
+  STAR_SCORE,
   PATROL_STEP_MS,
   PATROL_PENALTY,
   PLAYER_COLORS,

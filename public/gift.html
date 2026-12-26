@@ -9,6 +9,7 @@
 <meta property="og:description" content="Hide someone's name and your message inside a maze. Free, no account.">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<script src="/js/i18n.js"></script>
 </head>
 <body>
 <main class="app gift-maker">
@@ -27,11 +28,23 @@
     <button type="submit" class="gift-main">Send the gift</button>
     <div class="controls">
       <button type="button" id="giftCopy">Copy link</button>
+      <button type="button" id="giftPrint">Print a card</button>
       <button type="button" id="giftTry">Try it yourself</button>
     </div>
   </form>
   <p class="gift-note" id="giftWhere">Your message stays inside the link. We never see or store it.</p>
 </main>
+
+<!-- Only visible on paper -->
+<section class="print-card">
+  <h1 id="cardName"></h1>
+  <p>Something is hidden for you in a maze.</p>
+  <canvas id="cardQr"></canvas>
+  <p>Scan with your phone camera to find it.</p>
+  <p id="cardFrom"></p>
+</section>
+
+<script src="js/qrcode.js"></script>
 <script src="js/common.js"></script>
 <script src="js/gift.js"></script>
 <script>
@@ -46,9 +59,9 @@
     preview($('giftPreview'), name || 'ANNA');
     $('giftPreview').style.opacity = name ? 1 : 0.25;
     const tooLong = [...typed].length > MAX.name;
-    $('giftNote').textContent = typed && !name ? 'Please use Latin letters or numbers for the name.'
+    $('giftNote').textContent = typed && !name ? 'Please use letters or numbers for the name.'
       : tooLong ? `Names can have up to ${MAX.name} letters, so the maze will show ${name}.` : 'Letters, numbers and ❤ work.';
-    $('giftName').setCustomValidity(name ? '' : 'Please enter a name with Latin letters or numbers.');
+    $('giftName').setCustomValidity(name ? '' : tr('Please use letters or numbers for the name.'));
   }
   const code = () => encode({ name: $('giftName').value, message: $('giftMessage').value, from: $('giftFrom').value });
   const link = () => `${location.origin}/g.html#${code()}`;
@@ -57,8 +70,15 @@
 
   $('giftName').addEventListener('input', update);
   window.addEventListener('resize', update);
-  $('giftForm').addEventListener('submit', (e) => { e.preventDefault(); window.mazeCommon.share(text(), e.submitter || document.querySelector('.gift-main')); });
+  $('giftForm').addEventListener('submit', (e) => { e.preventDefault(); window.mazeCommon.share(tr(text()), e.submitter || document.querySelector('.gift-main')); });
   $('giftCopy').addEventListener('click', (e) => { if (ready()) window.mazeCommon.copy(link(), e.currentTarget); });
+  $('giftPrint').addEventListener('click', () => {
+    if (!ready()) return;
+    $('cardName').textContent = `🎁 For ${$('giftName').value.trim()}`;
+    $('cardFrom').textContent = $('giftFrom').value.trim() && `From ${$('giftFrom').value.trim()}`;
+    window.mazeCommon.drawQr($('cardQr'), link());
+    window.print();
+  });
   $('giftTry').addEventListener('click', () => { if (ready()) window.open(link(), '_blank', 'noopener'); });
 
   // Don't let anyone send a link that can't open on the other person's phone.

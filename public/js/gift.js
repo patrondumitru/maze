@@ -18,9 +18,19 @@
     '!': '00005F0000', '?': '0201510906', '&': '3649552250', '-': '0808080808', '♥': '0C1E3C1E0C', ' ': '0000000000',
   };
 
+  // Cyrillic: letters that look Latin reuse those glyphs, the rest get their own.
+  [...'АВЕКМНОРСТХІЅЈ'].forEach((c, i) => { FONT[c] = FONT['ABEKMHOPCTXISJ'[i]]; });
+  Object.assign(FONT, {
+    Б: '7F49494931', Г: '7F01010101', Д: '603F213F60', Ж: '77087F0877', З: '2241494936', И: '7F1008047F',
+    Й: '7C2112097C', Л: '407E01017F', П: '7F0101017F', У: '074848483F', Ф: '0E117F110E', Ц: '3F20203F60',
+    Ч: '070808087F', Ш: '7F407F407F', Щ: '3F203F207F', Ъ: '017F484830', Ы: '7F4830007F', Ь: '7F48484830',
+    Э: '224149493E', Ю: '7F083E413E', Я: '462919097F', Є: '3E49494122',
+  });
+
   /** Uppercase, accents dropped (Ștefan → STEFAN), hearts unified, unknown signs removed. */
   function toLetters(text) {
-    const plain = String(text || '').replace(/❤️?|💖|💕/gu, '♥').normalize('NFD').toUpperCase();
+    const plain = String(text || '').replace(/❤️?|💖|💕/gu, '♥').normalize('NFD').toUpperCase()
+      .replace(/И\u0306/g, 'Й'); // the one accent that makes a different letter
     return [...plain].filter((c) => Object.hasOwn(FONT, c)).join('').replace(/ +/g, ' ').trim().slice(0, MAX.name);
   }
 
@@ -107,6 +117,39 @@
     draw(view, map, { ...fullView(view, map), on: () => 1 });
   }
 
+  /** Square picture of the lit-up name, for sharing. Never includes the message. */
+  function picture(name, caption) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1080;
+    const ctx = canvas.getContext('2d'), map = layout(name);
+    const tile = Math.min(1000 / map.cols, 46);
+    draw({ ctx, W: 1080, H: 1080 }, map, { tile, cx: map.cols / 2, cy: map.rows / 2, on: () => 1 });
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = LIT;
+    ctx.font = 'bold 64px system-ui, sans-serif';
+    ctx.fillText(caption, 540, 250);
+    ctx.fillStyle = '#9aa4b0';
+    ctx.font = '34px system-ui, sans-serif';
+    ctx.fillText('LED Matrix Maze', 540, 900);
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#05070a';
+    ctx.fillRect(0, 0, 1080, 1080);
+    return new Promise((done) => canvas.toBlob(done, 'image/png'));
+  }
+
+  async function savePicture(name, caption) {
+    const file = new File([await picture(name, caption)], 'my-maze.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
   const ZOOM_S = 1.8, LETTER_S = 0.35;
 
   /** Pull back from the exit, then switch the letters on one by one. */
@@ -145,5 +188,5 @@
     }
   }
 
-  window.mazeGift = { MAX, LIT, toLetters, layout, encode, decode, preview, reveal };
+  window.mazeGift = { MAX, LIT, toLetters, layout, encode, decode, preview, savePicture, reveal };
 })();

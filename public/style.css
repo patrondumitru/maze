@@ -979,6 +979,37 @@ button:hover{ border-color: var(--accent); color:var(--accent); }
 .gift-maker .gift-main{ margin:12px 0 4px; padding:14px; font-size:1.1rem; }
 .gift-note{ margin:0; font-size:0.82rem; color:#9aa4b0; text-align:center; }
 
+.print-card{ display:none; }
+@media print{
+  body{ display:block; background:#fff; color:#000; }
+  .gift-maker{ display:none; }
+  .print-card{ display:block; width:100mm; margin:15mm auto; padding:10mm; border:1px dashed #999; border-radius:5mm; text-align:center; }
+  .print-card h1{ margin:0 0 4mm; font-size:24pt; overflow-wrap:anywhere; }
+  .print-card p{ margin:3mm 0; font-size:13pt; }
+  .print-card canvas{ width:78mm; height:78mm; }
+}
+
+.lang-pick{ margin:18px 0 0; text-align:center; }
+.lang-pick select{ padding:8px 12px; border:1px solid #2a3442; border-radius:8px; background:var(--off); color:var(--text); font:inherit; font-size:0.95rem; }
+
+/* ---- Team escape and room QR --------------------------------------------- */
+.mode-pick{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0; padding:0; border:0; }
+.mode-pick legend{ padding:0 0 8px; font-size:0.8rem; color:#7d8590; }
+.mode-pick label{ display:flex; flex-direction:column; gap:4px; padding:10px; border:1px solid #2a3442; border-radius:8px; background:var(--off); cursor:pointer; text-align:center; }
+.mode-pick label:has(:checked){ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.mode-pick label:has(:focus-visible){ outline:2px solid var(--accent); outline-offset:2px; }
+.mode-pick input{ position:absolute; opacity:0; pointer-events:none; }
+.mode-pick span{ font-size:0.75rem; color:#9aa4b0; }
+.room-qr{ display:flex; flex-direction:column; align-items:center; gap:6px; margin-bottom:16px; font-size:0.8rem; color:#9aa4b0; }
+.room-qr canvas{ width:170px; height:170px; border-radius:8px; }
+.hint{ text-align:center; line-height:1.5; }
+.team-mode :is(.sidebar-left, .sidebar-right){ display:none; }
+.team-mode .stat:has(.mp-renderer-toggle){ display:none; }
+.team-mode .you-banner{ font-size:1rem; color:var(--text); line-height:1.4; }
+.game-center{ position:relative; }
+.hint-arrow{ position:absolute; z-index:5; left:50%; translate:-50%; top:20px; font-size:7rem; line-height:1; color:var(--goal); text-shadow:0 0 24px var(--goal-glow); pointer-events:none; opacity:0; }
+.hint-arrow.show{ opacity:0.9; animation:starPop 0.35s ease; }
+
 /* ---- Play style chooser ------------------------------------------------- */
 .style-overlay{
   position:fixed;

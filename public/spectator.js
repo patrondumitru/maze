@@ -205,6 +205,7 @@
       dot.style.color = p.color;
       li.appendChild(dot);
       const name = document.createElement('span');
+      name.setAttribute('translate', 'no');
       name.textContent = p.name;
       li.appendChild(name);
       const meta = document.createElement('span');

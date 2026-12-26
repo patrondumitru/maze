@@ -40,12 +40,12 @@
   async function copy(text, button) {
     try {
       await navigator.clipboard.writeText(text);
-      const label = button.textContent;
-      if (label === 'Copied!') return;
+      if (button.dataset.label) return; // already showing "Copied!"
+      button.dataset.label = button.textContent;
       button.textContent = 'Copied!';
-      setTimeout(() => { button.textContent = label; }, 1500);
+      setTimeout(() => { button.textContent = button.dataset.label; delete button.dataset.label; }, 1500);
     } catch {
-      window.prompt('Copy this:', text);
+      window.prompt(tr('Copy this:'), text);
     }
   }
 
@@ -62,11 +62,25 @@
     }, { passive: true });
   }
 
+  /** Draws a scannable QR code: black on white with the quiet border scanners need. */
+  function drawQr(canvas, text) {
+    const qr = window.qrcode(0, 'M'); // 0 = smallest size that fits
+    qr.addData(text);
+    qr.make();
+    const n = qr.getModuleCount(), px = Math.max(3, Math.floor(480 / (n + 8)));
+    canvas.width = canvas.height = (n + 8) * px;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + 4) * px, (r + 4) * px, px, px);
+  }
+
   /** True while the user is typing or driving a form control with the keyboard. */
   function isFormTarget(el) {
     if (el.tagName === 'INPUT') return el.type !== 'checkbox';
     return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT';
   }
 
-  window.mazeCommon = { store, dateKey, currentStreak, share, copy, onSwipe, isFormTarget };
+  window.mazeCommon = { store, dateKey, currentStreak, share, copy, drawQr, onSwipe, isFormTarget };
 })();

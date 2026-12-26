@@ -67,7 +67,16 @@ Choose **Secret gift maze** in the menu, type a name (up to 10 letters) and a
 message, then press **Send the gift**. The other person explores a dark maze with
 no traps. When they escape, the whole maze lights up, spells their name and shows
 your message. The message exists only inside the link, so anyone who has the link
-can read it.
+can read it. Names work in Latin and Cyrillic letters.
+
+- **Print a card** prints a card with a QR code, ready for a present. The other
+  person points a phone camera at it.
+- **Save picture**, on the last screen, saves the lit-up name as an image.
+
+### Language
+
+The game follows your browser: English, Romanian or Russian. Change it at the
+bottom of the menu.
 
 ### Challenge a friend
 
@@ -207,23 +216,30 @@ The inventory panel appears on the left side of the maze. The label
 
 ### Creating a Room
 
-1. Open the game and choose **Multiplayer**.
-2. Enter your name and click **Create Room**.
-3. A 4-character room code appears — share it, or use
-   **Invite friends** to send a link that fills the code in.
-4. As host, you can configure room settings before starting:
-   - Compass, Portals, Patrol hazard
+1. Open the game and choose **Play together**.
+2. Enter your name and pick **Race** or **Team escape**. For a race,
+   **Race options** has Compass, Portals and Patrol hazard.
+3. Click **Create a room**.
+4. Friends scan the QR code, type the 4-character code, or open the link from
+   **Invite friends**.
 
 ### Joining a Room
 
-1. Choose **Multiplayer** and enter your name.
-2. Type the 4-character room code and click **Join**.
+1. Scan the QR code, or choose **Play together**.
+2. Enter your name and the 4-character code, then click **Join with code**.
+
+### Team escape
+
+For 2 to 8 players, good for a child and a parent. One player runs in the dark
+and sees only what is next to them. The others see the whole map, but not the
+stars or the ghost. Talk to each other, or tap the arrows to show the runner
+where to go. Everyone wins together, and the runner changes every round.
 
 ### Racing
 
 - All players race simultaneously on the same maze.
 - First to reach the exit wins the round and scores 100 points.
-- Rounds can be replayed — the host clicks **Play Again** to generate a
+- Rounds can be replayed — the host clicks **New round** to generate a
   new maze.
 - The heatmap (Cold/Hot meter) on the right side shows your proximity
   to the exit.

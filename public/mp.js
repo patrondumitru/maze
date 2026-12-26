@@ -6,7 +6,7 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
-  const { store, share, onSwipe, isFormTarget } = window.mazeCommon;
+  const { store, share, drawQr, onSwipe, isFormTarget } = window.mazeCommon;
   const prefs = store.get('ledMazeSettings', {}); // solo settings also apply here
   document.documentElement.dataset.theme = prefs.theme || 'led';
 
@@ -61,6 +61,9 @@
   let pendingRadius = 1;
   const newViewport = () => ({ ...window.vpRenderer.createViewportState(), reduceMotion: !!prefs.reduceMotion });
   let vpState = newViewport();
+  let role = null;      // team escape: 'runner', 'guide', or null in a race
+  let guideMap = null;  // the guide's full map plus the runner's position
+  let hintTimeout = null;
   let lastPos = null;   // last tile we were drawn on, to animate real steps only
   let rotated = false;  // Rotation Curse: view and controls are upside down
   let lastFrameTime = 0;
@@ -82,7 +85,8 @@
     btnGrid.addEventListener('click', () => {
       mpRenderer = 'grid'; store.set('mp-renderer', 'grid');
       vpState.smoothMove = false;
-      updateToggle(); teardownMpCanvas();
+      updateToggle();
+      if (role !== 'guide') teardownMpCanvas();
     });
   }
 
@@ -120,14 +124,50 @@
       const rect = gridEl.getBoundingClientRect();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const side = Math.round((Math.min(rect.width, rect.height) || 240) * dpr);
-      if (cvCanvas.width !== side) { cvCanvas.width = side; cvCanvas.height = side; }
+      if (cvCanvas.width !== side || cvCanvas.height !== side) { cvCanvas.width = side; cvCanvas.height = side; }
       // Draw current tiles if we have them
-      if (pendingTiles && window.vpRenderer) {
+      if (guideMap) {
+        drawGuideMap(cvCanvas, now / 1000);
+      } else if (pendingTiles && window.vpRenderer) {
         window.vpRenderer.drawViewportCanvas(cvCanvas, pendingTiles, pendingRadius, vpState, null, dt);
       }
       cvRaf = requestAnimationFrame(tick);
     }
     cvRaf = requestAnimationFrame(tick);
+  }
+
+  // The guide's view: every wall and the exit, but no stars and no ghost.
+  function drawGuideMap(canvas, t) {
+    const { cols, rows, walls, goal, x, y, color } = guideMap;
+    const theme = window.vpRenderer.readTheme(document.documentElement);
+    const ctx = canvas.getContext('2d'), c = canvas.width / cols;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = theme.path;
+    ctx.fillRect(0, 0, canvas.width, c * rows);
+    ctx.strokeStyle = '#5f9cc4';
+    ctx.lineWidth = Math.max(2, c * 0.1);
+    ctx.beginPath();
+    walls.forEach((mask, i) => {
+      const px = (i % cols) * c, py = Math.floor(i / cols) * c;
+      if (mask & WALL_BITS.N) { ctx.moveTo(px, py); ctx.lineTo(px + c, py); }
+      if (mask & WALL_BITS.W) { ctx.moveTo(px, py); ctx.lineTo(px, py + c); }
+      if (mask & WALL_BITS.E) { ctx.moveTo(px + c, py); ctx.lineTo(px + c, py + c); }
+      if (mask & WALL_BITS.S) { ctx.moveTo(px, py + c); ctx.lineTo(px + c, py + c); }
+    });
+    ctx.stroke();
+    const pulse = prefs.reduceMotion ? 1 : 0.85 + 0.15 * Math.sin(t * 4);
+    window.vpRenderer.cvGlow(ctx, (goal.x + 0.5) * c, (goal.y + 0.5) * c, c * 0.32 * pulse, theme.goal, 1);
+    window.vpRenderer.cvGlow(ctx, (x + 0.5) * c, (y + 0.5) * c, c * 0.3, color, 1);
+  }
+
+  function showHint(dir) {
+    const el = $('hintArrow');
+    el.textContent = { N: '⬆', S: '⬇', E: '➡', W: '⬅' }[dir];
+    el.classList.remove('show');
+    void el.offsetWidth; // restart the pop even for the same arrow twice
+    el.classList.add('show');
+    clearTimeout(hintTimeout);
+    hintTimeout = setTimeout(() => el.classList.remove('show'), 1500);
   }
 
   // ---- Reconnect/resume session ------------------------------------------------
@@ -224,6 +264,7 @@
         // Persist the session so a mid-race drop can auto-resume.
         if (msg.resumeToken) saveSession(msg.code, msg.id, msg.resumeToken);
         $('roomCodeEl').textContent = msg.code;
+        drawQr($('roomQrCanvas'), inviteUrl());
         // On a successful resume, the server replays start/view next — don't
         // bounce back to the lobby screen and lose the race view.
         if (!msg.resumed) {
@@ -243,6 +284,8 @@
           teardownMpCanvas();
           showScreen('lobby');
         }
+        $('teamHint').style.display = msg.team ? '' : 'none';
+        $('startBtn').textContent = msg.team ? 'Start' : 'Start race';
         renderRoster(msg.players);
         for (const p of msg.players) {
           if (p.id === me.id && p.host && !me.host) {
@@ -255,6 +298,7 @@
 
       case 'start':
         promptOpen = false;
+        messageEl.classList.remove('show'); // last round's news
         racing = true;
         resumeAttempted = false;
         myInventory = [];
@@ -269,12 +313,34 @@
         lastFrameTime = 0;
         itemPromptEl.classList.remove('show');
         $('roundEl').textContent = msg.round;
-        $('youBanner').innerHTML = `You are <b style="color:${me.color}">${me.colorName}</b> — find the exit first`;
+        role = msg.role || null;
+        guideMap = null;
+        pendingTiles = null;
+        document.body.classList.toggle('team-mode', !!role);
+        document.body.classList.toggle('guide-mode', role === 'guide');
+        if (role === 'guide') {
+          $('youBanner').textContent = `🗺 You see the map, ${msg.runnerName} can't. Talk, or tap arrows to point the way.`;
+        } else if (role === 'runner') {
+          $('youBanner').textContent = '🏃 You run! Listen to your guide. Grab stars, and warn them about the ghost.';
+        } else {
+          $('youBanner').innerHTML = `You are <b style="color:${me.color}">${me.colorName}</b> — find the exit first`;
+        }
         renderInventory([]);
         renderRoomFeatures(roomOptions);
         // Init chosen renderer
-        if (mpRenderer === 'canvas') initMpCanvas();
+        if (mpRenderer === 'canvas' || role === 'guide') initMpCanvas();
         showScreen('race');
+        break;
+
+      case 'guide_map':
+      case 'guide':
+        guideMap = { ...guideMap, ...msg };
+        $('movesEl').textContent = msg.moves;
+        $('scoreEl').textContent = msg.score;
+        break;
+
+      case 'hint':
+        showHint(msg.dir);
         break;
 
       case 'view':
@@ -300,7 +366,7 @@
         break;
 
       case 'error':
-        alert(msg.text);
+        alert(tr(msg.text));
         break;
     }
   }
@@ -315,7 +381,7 @@
 
   let racing = false;
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && racing) {
+    if (document.hidden && racing && !role) {
       sendMsg({ t: 'hidden' });
       // Intentional leave: forfeit, so don't auto-resume on the resulting drop.
       racing = false;
@@ -387,8 +453,10 @@
 
     $('movesEl').textContent = v.moves;
     $('scoreEl').textContent = v.score;
-    $('heatMarker').style.setProperty('--heat', `${v.heat}%`);
-    $('heatPct').textContent = `${v.heat}%`;
+    if (v.heat !== null) {
+      $('heatMarker').style.setProperty('--heat', `${v.heat}%`);
+      $('heatPct').textContent = `${v.heat}%`;
+    }
 
     // Compass arrow (only when room has compass enabled)
     const compassEl = $('mpCompass');
@@ -419,6 +487,7 @@
     const el = $('roomFeatures');
     if (!el) return;
     el.innerHTML = '';
+    if (opts.team) return;
     const features = [
       [opts.compass,      '🧭 Compass'],
       [opts.portals,      '🌀 Portals'],
@@ -500,7 +569,8 @@
       dot.style.color = p.color;
       row.appendChild(dot);
       const name = document.createElement('span');
-      name.textContent = p.name + (p.id === me.id ? ' (you)' : '');
+      name.setAttribute('translate', 'no'); // a player called "Solo" stays Solo
+      name.textContent = p.name + (p.id === me.id ? ` ${tr('(you)')}` : '');
       row.appendChild(name);
       if (p.host) {
         const tag = document.createElement('span');
@@ -524,6 +594,7 @@
     const winnerEl = $('winnerEl');
     const won = msg.winnerId === me.id;
     winnerEl.textContent = won ? '🏁 You win!' : `🏁 ${msg.winnerName} wins!`;
+    if (msg.team || role) winnerEl.textContent = msg.winnerId ? '🎉 You escaped together!' : 'The runner left the maze.';
     winnerEl.style.color = msg.winnerColor;
 
     // standings are ordered (winner first); entries carry color (unique per
@@ -538,7 +609,17 @@
 
     const list = $('standingsEl');
     list.innerHTML = '';
-    msg.standings.forEach((s) => {
+    const teamRows = msg.team ? [['Time', `${msg.team.time}s`], ['Moves', msg.team.moves], ['Stars', `${msg.team.stars}/${msg.team.totalStars}`]] : [];
+    for (const [label, value] of teamRows) {
+      const li = document.createElement('li');
+      li.appendChild(document.createElement('span')).textContent = label;
+      const val = li.appendChild(document.createElement('span'));
+      val.className = 'pts';
+      val.textContent = value;
+      list.appendChild(li);
+    }
+    $('againBtn').textContent = role ? 'Swap roles, play again' : 'New round';
+    if (!role) msg.standings.forEach((s) => {
       const li = document.createElement('li');
       if (s.winner) li.classList.add('winner');
       const dot = document.createElement('span');
@@ -577,6 +658,7 @@
         compass:      !!$('optCompass')?.checked,
         portals:      $('optPortals') ? !!$('optPortals').checked : true,
         patrol:       !!$('optPatrol')?.checked,
+        team:         document.querySelector('[name=mode]:checked').value === 'team',
       },
     });
   });
@@ -588,10 +670,22 @@
   });
   $('startBtn').addEventListener('click', () => sendMsg({ t: 'start' }));
   $('againBtn').addEventListener('click', () => sendMsg({ t: 'again' }));
+  // A phone can't open "localhost", so a host playing locally shares the
+  // computer's Wi-Fi address instead.
+  let shareOrigin = location.origin;
+  if (/^(localhost|127\.)/.test(location.hostname)) {
+    fetch('/whoami').then((r) => r.json()).then(({ lan }) => {
+      shareOrigin = `${location.protocol}//${lan}${location.port ? `:${location.port}` : ''}`;
+      if (me.id) drawQr($('roomQrCanvas'), inviteUrl());
+    }).catch(() => {});
+  }
+  function inviteUrl() {
+    return `${shareOrigin}${location.pathname}?room=${$('roomCodeEl').textContent}`;
+  }
   $('inviteBtn').addEventListener('click', (e) => {
-    const url = `${location.origin}${location.pathname}?room=${$('roomCodeEl').textContent}`;
+    const url = inviteUrl();
     window.track && window.track('share', { mode: 'room' });
-    share(`Race me through the maze! Room ${$('roomCodeEl').textContent}\n${url}`, e.currentTarget);
+    share(tr(`Come play a maze with me! Room ${$('roomCodeEl').textContent}\n${url}`), e.currentTarget);
   });
 
   // Invite links (?room=CODE) fill in the code, so a guest only types a name.
@@ -612,7 +706,7 @@
   const FLIP = { N: 'S', S: 'N', E: 'W', W: 'E' };
   function sendMove(screenDir) {
     const dir = rotated ? FLIP[screenDir] : screenDir;
-    vpState.facing = dir; vpState.leanDir = dir;
+    if (role !== 'guide') { vpState.facing = dir; vpState.leanDir = dir; }
     sendMsg({ t: 'move', dir });
   }
   onSwipe(gridEl, sendMove);
